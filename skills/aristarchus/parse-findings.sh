@@ -33,7 +33,7 @@ CHECK=$check perl -CSD -0777 -ne '
     for my $line (@lines) {
         if ($line =~ /^\s*(```|~~~)/) { $fence = !$fence; $cur->{text} .= "$line\n" if $cur; next }
         if ($fence) { $cur->{text} .= "$line\n" if $cur; next }
-        if ($line =~ /^\*\*(Independent Review Lenses|Library Source Tracing|Cross-Repo Analysis|Summary|Recommendation|Finding synthesis)\b/) { undef $cur; next }
+        if ($line =~ /^[^\x00-\x7F]*\s*\*\*(Independent Review Lenses|Library Source Tracing|Cross-Repo Analysis|Summary|Recommendation|Finding synthesis)\b/) { undef $cur; next }
         # Any #N-like header (#4a, #4.1) reaches the strict match, so a variant is reported, not skipped
         if ($line =~ /\*\*#\d+\S*\s*\x{b7}/) {
             if ($line =~ /^(\S+)\s+\*\*#(\d+) \x{b7} (critical|warning|nit) \x{b7} ([^\x{b7}*]+?) \x{b7} ([^\x{b7}*]+?)( \x{b7} pre-existing)?\*\*\s*$/) {
@@ -61,9 +61,9 @@ CHECK=$check perl -CSD -0777 -ne '
             my $want = $emoji{$x->{severity}};
             push @problems, "finding #$x->{n} is $x->{severity} but leads with \"$x->{lead}\" (use $want)" if index($x->{lead}, $want) < 0;
         }
-        # The findings summary lists every detailed finding by number, and nothing else. Its label starts a line: a
-        # note above the review that names the label in passing is not the section
-        my ($summary) = $r =~ /^\*\*Findings summary\*\*(.*?)(?=\n---\s*\n)/ms;
+        # The findings summary lists every detailed finding by number, and nothing else.
+        # Its label opens a line, at most after an emoji: a note naming it in passing, or a bullet, is not the section.
+        my ($summary) = $r =~ /^[^\x00-\x7F]*\s*\*\*Findings summary\*\*(.*?)(?=\n---\s*\n)/ms;
         if (defined $summary) {
             my %listed = map { $_ => 1 } $summary =~ /^\S+\s+#(\d+\w*)/mg;
             my %detailed = map { $_->{n} => 1 } @f;
