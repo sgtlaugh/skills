@@ -89,6 +89,10 @@ assert "cleanup removes a setup symlink, not its target" kept "$(cat "$T/shared_
 
 has "a failing baseline skips" "skipped - the PR's tests already fail before any mutation (exit 1)" \
     "$(bash "$M" --worktree "$R" --base "$BASE" --test 'false {files}')"
+has "a failing baseline names its error line, not only the last frames of the trace" "(exit 1): Error: Cannot find module owl-sdk / Require stack:" \
+    "$(bash "$M" --worktree "$R" --base "$BASE" --test "printf 'Error: Cannot find module owl-sdk\\nRequire stack:\\n- mochaHelper.js\\n    at helper.js:3\\n'; false {files}")"
+has "a Python traceback leads with its exception, not its opener" "(exit 1): ModuleNotFoundError: No module named owl / " \
+    "$(bash "$M" --worktree "$R" --base "$BASE" --test "printf 'Traceback (most recent call last):\\n  File x.py, line 1\\nModuleNotFoundError: No module named owl\\n'; false {files}")"
 start=$(date +%s)
 out=$(bash "$M" --worktree "$R" --base "$BASE" --test 'sleep 30; true {files}' --budget 2)
 has "a hanging baseline skips at the budget" "skipped - the PR's tests did not finish within the 2s budget" "$out"

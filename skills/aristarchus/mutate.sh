@@ -179,7 +179,12 @@ try:
     if code is None:
         done(f'skipped - the PR\'s tests did not finish within the {a.budget}s budget | tests: {" ".join(targets)}')
     if code != 0:
-        tail = ' / '.join(l.strip() for l in out.strip().split('\n')[-3:])[:300]
+        # The error line first: a stack trace's last lines name the file it passed through, not what failed
+        lines = [l.strip() for l in out.strip().split('\n') if l.strip()]
+        # Not Python's 'Traceback (most recent call last):' opener, nor a passing test whose title says Error
+        err = next((l for l in lines if re.search(r'(?i)\b(error|exception)\b|cannot find|no module named', l)
+                    and not re.match(r'(Traceback \(most recent|[\u2713\u2714])', l)), None)
+        tail = ' / '.join(([err] if err else []) + [l for l in lines[-3:] if l != err])[:300]
         done(f'skipped - the PR\'s tests already fail before any mutation (exit {code}): {tail} | tests: {" ".join(targets)}')
 
     results = []
