@@ -19,7 +19,9 @@ Generate a clean PR title + description from current branch changes and JIRA con
 /nicepr --create --reviewers acme/backend  # create + assign reviewers (users or org/team); default: work.json "reviewers", none on a draft
 /nicepr --update                       # regenerate description for existing PR
 /nicepr --create --yes                 # skip the "Look good?" wait: the caller already has your word (/ludleth --pr)
+/nicepr --update --yes                 # the same for an update: no confirm before the edit (/siegmeyer)
 /nicepr --dir <path> ...               # run in another checkout (a worktree a calling skill made)
+/nicepr --dir <path> --branch <name> ...  # a detached worktree: <name> is the PR's branch
 ```
 
 ## Step 0 - Gather Context
@@ -32,6 +34,7 @@ With `--dir <path>`, every command block in this skill starts with `cd <path> &&
 ```bash
 BRANCH=$(git branch --show-current) && GH_USER=$(gh api user --jq .login 2>/dev/null) && git remote -v
 ```
+With `--branch <name>`, `BRANCH` is `<name>`: a calling skill's detached worktree has no current branch.
 
 **Step 0b: Detect fork and upstream remotes**
 
@@ -285,7 +288,7 @@ After every edit the user requests, re-save the file before showing the new prev
 
 Show the title separately above the body. Ask: "Look good? Edit anything?"
 
-Wait for user feedback before proceeding - except with `--yes`, which shows the preview and goes straight on (to Step 4 with `--create`, else the run ends there). Only a calling skill whose invocation is the user's word passes `--yes`. Without `--create`/`--draft`, the run ends at the approved preview - "looks good" approves the text, it does NOT ask for a PR, unless the user then explicitly says to create it.
+Wait for user feedback before proceeding - except with `--yes`, which shows the preview and goes straight on (to Step 4 with `--create`, to Step 5's edit with `--update`, else the run ends there). Only a calling skill whose invocation is the user's word passes `--yes`. Without `--create`/`--draft`, the run ends at the approved preview - "looks good" approves the text, it does NOT ask for a PR, unless the user then explicitly says to create it.
 
 **Hard rules for preview:**
 - QA items MUST use `- [ ]` checkbox syntax. A QA item without `- [ ]` is WRONG. Self-check before showing.
@@ -333,10 +336,10 @@ gh pr view "$HEAD_REF" --repo $ORG_REPO --json number,title,body,url
 If no PR found, error out. Check for unpushed commits with `git log $FORK_REMOTE/$BRANCH..HEAD --oneline`; non-empty output → push them:
 
 ```bash
-git push $FORK_REMOTE $BRANCH
+git push $FORK_REMOTE HEAD:refs/heads/$BRANCH
 ```
 
-Then run Steps 1-3. Treat existing description as baseline - preserve manual edits, merge new changes in. Save the new body with the Step 3 save block, write the old PR body to `${BODY_FILE%.md}.old.md`, show the diff with `git diff --no-index "${BODY_FILE%.md}.old.md" "$BODY_FILE"`, confirm before updating.
+`HEAD`, not the local `$BRANCH` ref: in a detached worktree (`--branch`) that ref is the user's own, possibly stale, branch. Then run Steps 1-3. Treat existing description as baseline - preserve manual edits, merge new changes in. Save the new body with the Step 3 save block, write the old PR body to `${BODY_FILE%.md}.old.md`, show the diff with `git diff --no-index "${BODY_FILE%.md}.old.md" "$BODY_FILE"`, and confirm before updating unless `--yes`.
 
 ```bash
 gh pr edit "$HEAD_REF" --repo $ORG_REPO --title "<new-title>" --body-file "$BODY_FILE"
