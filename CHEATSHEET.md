@@ -40,6 +40,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /occam --staged                           # only what's staged
 /occam --last                             # the last commit
 /occam --branch                           # the whole branch vs its merge target
+/occam --range <a>..<b>                   # only those commits
 ```
 
 **`/aristarchus`**
@@ -253,11 +254,14 @@ Rough numbers from a few runs; they vary with repo size. `-` means not recorded.
 | `/forge <prd>` (5 repos, with temper) | Opus 5.5 (1M) | $5.39-6.56 | 14-17 min | Nov 2026 |
 | `/forge <prd> --no-temper` (3-6 repos) | Opus 5.5 (1M) | $2.21-4.05 | 7-11 min | Nov 2026 |
 | `/ludleth <TICKET-ID>` (one repo, final version) | Opus 5.5 (1M) | $1.98-4.85 | 7-37 min | Nov 2026 |
+| `/siegmeyer` (the list) and `/siegmeyer <PR-URL> --triage` (two asks) | Opus 5.5 (1M) | $0.41 and $0.73 | - | Dec 2026 |
+| `/siegmeyer <PR-URL>` (fix, push, replies) | Opus 5.5 (1M) | - (not measured yet) | - | - |
 | `/jury <skill>` | the target's | N × the target | same as one run (parallel) | - |
 
 ## Habits that work
 
 - **Review, then describe.** `/occam` before committing, `/nicepr --create` to open the PR.
+- **Judge the review before you answer it.** `/siegmeyer <PR> --triage` shows each ask's verdict with nothing edited; a run without it fixes and pushes only when every ask is an upheld fix.
 - **Doubt the confident answer.** When a response sounds too sure, `/darkmoon` it.
 - **Spec loop.** `/forge` drafts, `/gadfly` attacks, you decide, repeat until no blockers remain.
 - **High stakes, more runs.** One run is a sample: three `/gadfly` runs on the same spec found 12, 8 and 5 issues. `/jury gadfly <spec>` or `/jury aristarchus <PR> --headless` shows which findings were consistent and which were luck.

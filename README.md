@@ -72,7 +72,7 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | `datadogSite` | `/firewatch` | Your Datadog site, e.g. `datadoghq.com` |
 | `jenkinsApiToken` | `/firewatch` | Jenkins → your user → Configure → API Token |
 | `jenkinsUser` | `/firewatch` | Your Jenkins username |
-| `jiraApiToken` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth` | [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| `jiraApiToken` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/siegmeyer` | [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
 | `jiraBaseUrl` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth` | Your Atlassian site, e.g. `https://acme.atlassian.net` |
 | `jiraEmail` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth` | Your Atlassian email |
 | `opsgenieApiKey` | `/firewatch` | Opsgenie → Settings → API key management |
