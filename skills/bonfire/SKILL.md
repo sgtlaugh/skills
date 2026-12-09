@@ -17,7 +17,7 @@ The TDD loop *is* the Dark Souls loop: **red** (the flame's out - your test fail
 /bonfire <feature or bug to build, test-first>            # leaves the work uncommitted for you to review
 /bonfire <feature or bug to build, test-first> --commit   # also commits each cycle as it goes green
 ```
-bonfire writes BOTH the test and the minimal impl (you review). `--commit` is your word to commit, for this run only; a caller passes it on for you (`/ludleth --commit` or `--pr`). Python (pytest) and TypeScript/JavaScript (mocha, jest, vitest); other stacks get the same loop with the repo's own runner, which isn't pre-approved.
+bonfire writes BOTH the test and the minimal impl (you review). `--commit` is your word to commit, for this run only; a caller passes it on for you (`/ludleth --commit` or `--pr`, `/siegmeyer` on a PR). Python (pytest) and TypeScript/JavaScript (mocha, jest, vitest); other stacks get the same loop with the repo's own runner, which isn't pre-approved.
 
 ## When to fire it (proportional - don't TDD a typo)
 - **Use it:** a feature with **>=2 behaviors**, or a **bug fix** that deserves a regression guard (write the failing repro first).

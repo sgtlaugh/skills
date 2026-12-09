@@ -15,6 +15,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Research something without bluffing | `/solaire <question>` |
 | Build a feature test-first | `/bonfire <feature>` |
 | Take a ticket all the way to PRs | `/ludleth <TICKET-ID> --pr` |
+| Answer the review on my own PR | `/siegmeyer <PR-URL>` |
 | Get unstuck on a bug, and learn why | `/duck <bug>` |
 | Find holes in a spec before it's built | `/gadfly <spec>` |
 | Turn a PRD into a spec | `/forge <prd>` |
@@ -94,6 +95,16 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /ludleth PROJ-1234 --commit                # a commit per behavior on each branch, list the PR drafts
 /ludleth PROJ-1234 --pr                    # open every PR in merge order, show the links, claim the ticket
 /ludleth PROJ-1234 --no-run                # skip local tests (the summary and PR say so)
+```
+
+**`/siegmeyer`**
+
+```text
+/siegmeyer                                 # list your open PRs whose review feedback waits on you
+/siegmeyer <PR-URL>                        # judge each ask, rebase, fix test-first, push, refresh the description, draft replies
+/siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
+/siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
+/siegmeyer --all                           # every listed PR in turn
 ```
 
 **`/duck`**

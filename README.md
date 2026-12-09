@@ -29,7 +29,7 @@ Claude Code skills that make the agent prove it.
      ⚠ credentials.json  2 of 10 keys set
      ⚠ services.md       still the template
    Environment
-     ⚠ gh                not logged in - run gh auth login → /aristarchus, /nicepr, /triage, /sentry-fix, /ludleth
+     ⚠ gh                not logged in - run gh auth login → /aristarchus, /nicepr, /triage, /sentry-fix, /ludleth, /siegmeyer
    ```
 
 3. Set up only what your skills need:
@@ -55,7 +55,7 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | File | Created by `install.sh` | Used by | Holds |
 |---|---|---|---|
 | `credentials.json` | yes (mode 600) | the API skills | API tokens (keys below) |
-| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/triage`, `/firewatch`, `/aristarchus` | *Your* systems: repos, log search, alert patterns, test commands |
+| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/triage`, `/firewatch`, `/aristarchus` | *Your* systems: repos, log search, alert patterns, test commands |
 | `voice.md` | no | `/humanize` | *Your* voice for GitHub text |
 | `work.json` | no | `/nicepr`, `/ludleth` | `{"reviewers": [...]}` for `--create`; `{"jira": {"board": <id>}}` for `/ludleth --pr` |
 
@@ -99,6 +99,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/bonfire`](skills/bonfire/SKILL.md) | Test-first loop: failing test, least code, refactor | pytest, mocha, jest or vitest |
 | [`/duck`](skills/duck/SKILL.md) | A sarcastic rubber duck that asks until you see the bug | |
 | [`/ludleth`](skills/ludleth/SKILL.md) | A ticket to a tested change per repo, committed or opened as PRs on request | Jira, gh, `services.md`, `$WORKSPACE` |
+| [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
 | **Design** | | |
 | [`/gadfly`](skills/gadfly/SKILL.md) | Attacks a tech spec before it gets built | |
 | [`/forge`](skills/forge/SKILL.md) | Turns a PRD into a grounded spec draft | |
@@ -153,6 +154,10 @@ flowchart LR
     ludleth --> bonfire["/bonfire"]
     ludleth --> occam["/occam"]
     ludleth -. drafts or opens PRs .-> nicepr
+    siegmeyer["/siegmeyer"] --> darkmoon
+    siegmeyer --> bonfire
+    siegmeyer --> occam
+    siegmeyer -. updates the PR .-> nicepr
     niceticket["/niceticket"] --> sentry
     firewatch --> jira
     aristarchus["/aristarchus"] --> darkmoon
