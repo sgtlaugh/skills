@@ -194,6 +194,8 @@ PR descriptions should look clean on GitHub:
 
 **Include QA only when a reviewer can do something before merge** - hit an endpoint, click a UI flow, run a migration against a copy. Pure refactors, test-only, CI, docs and config-only PRs get no QA section; a padded QA list is WRONG.
 
+**A PR that needs another PR merged or deployed first** opens its QA Steps with that prerequisite as a checkbox, the PR linked: `- [ ] acme/billing-api#2965 is merged and deployed`. Name each sibling PR by its link, found with `gh search prs '"<KEY>"' --owner <org>`; a branch name only when no PR exists yet.
+
 Each QA item names a concrete action + expected result. "Verify it works" is NOT a QA item. Never include running tests as a QA step - tests are covered by CI. Never include post-deploy items ("watch Sentry after release", "monitor error rate") - those aren't reviewer actions.
 
 ### Bullet granularity
@@ -268,6 +270,8 @@ The PR body is NOT done until:
 8. Zero private details - no customer org IDs/names/domains, user IDs, or local branch names/paths
 9. Title under 70 chars, Title Case, `<TICKET-ID>: ` prefix when the branch has one
 10. The reply shows the title, the full body as direct text, and the BODY_FILE path
+11. UI text, messages, values, error names, routes and sizes in backticks, never in quotes; every ticket key in the body is a link (`[PROJ-123](<JIRA_URL>/browse/PROJ-123)`)
+12. When callers or users will see different behavior, a `> [!IMPORTANT]` callout says who and how often, from the ticket or logs, never a guess; a behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
 
 ## Step 2b - Humanize (only with --humanize)
 
