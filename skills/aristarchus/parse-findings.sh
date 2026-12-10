@@ -71,6 +71,9 @@ CHECK=$check perl -CSD -0777 -ne '
             push @problems, "finding #$_ has no line in the summary list" for grep { !$listed{$_} } sort { $a <=> $b } keys %detailed;
         } elsif (@f) {
             push @problems, "no **Findings summary** section before the detailed findings";
+        } elsif ($r !~ /^\s*No (new )?findings\b/mi) {
+            # A note in place of the review (the budget ran out, a write was refused) holds no findings, and posts as none
+            push @problems, "no findings and no **Findings summary** or \"No findings\" line: this is not a review";
         }
         # When darkmoon ran, every finding carries its verdict and the counts match the header line. A Verified
         # line that does not read cleanly is itself a problem: skipping the count check would pass a broken review.
