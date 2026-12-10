@@ -139,6 +139,22 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
         next if $id =~ /^(?:iOS|macOS|iPadOS|watchOS|tvOS|visionOS|iPhone|iPad|iPod|iCloud|iTunes|iMessage|eBay|eCommerce|jQuery|gRPC|pH)$/;
         push @v, "identifier \"$id\" outside backticks";
     }
+    # Literals go in backticks: quoted UI text, error names, HTTP routes and sizes became code spans in your edits.
+    # Bare status codes stay: you left 18 in your own comments.
+    for my $q ($text =~ /(?<![\w"])["\x{201C}]([^"\x{201C}\x{201D}\n]{1,40})["\x{201D}](?![\w"])/g) {
+        next if (() = $q =~ /\S+/g) > 5;
+        push @v, "quoted literal \"$q\" - put UI text, values and messages in backticks";
+    }
+    push @v, "error name \"$1\" outside backticks" while $text =~ /(?<![\w.`])([A-Z][a-z]+[A-Za-z]*(?:Error|Exception))\b/g;
+    push @v, "HTTP route \"$1\" outside backticks" if $text =~ /\b((?:GET|POST|PUT|PATCH|DELETE|HEAD)\s+\/[^\s;,)]*[^\s;,.)])/;
+    push @v, "size \"$1\" outside backticks" if $text =~ /(?<![\w.])(\d+(?:\.\d+)?\s?(?:Ki|Mi|Gi|Ti)B?)\b/;
+    # A ticket key is clickable only as a link; UTF-8 and SHA-256 are not tickets
+    (my $keys = $text) =~ s/\[[^\]\n]*\]//g;
+    while ($keys =~ /(?<![\w\/-])([A-Z][A-Z0-9]+-\d+)\b/g) {
+        my $k = $1;
+        next if $k =~ /^(?:UTF|SHA|ISO|RFC|MD|AES|RSA|HMAC|TLS|SSL|IPV|ES|P|CP|UCS|KOI|WIN|X|H|F|T|MP|CVE)-/;
+        push @v, "ticket \"$k\" is not a link - link it to its Jira page";
+    }
     # References must be clickable: a file:line as a link to the blob, a PR in another repo as owner/repo#N
     # (GitHub autolinks only that form). Code spans count here: `a.py:12` in backticks is still not a link.
     (my $unlinked = $prose) =~ s/\[[^\]\n]*\]\([^)\s]*\)//g;

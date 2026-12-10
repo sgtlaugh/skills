@@ -116,6 +116,14 @@ out=$(printf 'The owl hoots. The barn wakes. The farmer sighs.\n' | bash "$GATE"
 if [ "$rc" = 1 ] && grep -q 'paragraph 1 runs 3 sentences' <<<"$out"; then echo "  PASS: --max-sentences caps a short paragraph"; pass=$((pass+1)); else echo "  FAIL: --max-sentences (rc $rc: $out)"; fail=$((fail+1)); fi
 out=$(printf 'The owl hoots. The barn wakes.\n\nThe farmer sighs.\n' | bash "$GATE" --max-sentences=2 2>&1); rc=$?
 if [ "$rc" = 0 ]; then echo "  PASS: --max-sentences=N passes paragraphs within the cap"; pass=$((pass+1)); else echo "  FAIL: --max-sentences=N within the cap (rc $rc: $out)"; fail=$((fail+1)); fi
+check "a quoted UI string is a literal for backticks" 1 'quoted literal "Untitled"' 'The asset shows up as "Untitled" after the move.'
+check "a quoted sentence of six words or more is a quote, not a literal" 0 "" 'The ticket says "show an error instead of a silent success" here.'
+check "an error class outside backticks" 1 'error name "TypeError"' 'The handler throws a TypeError when the owl is missing.'
+check "an HTTP route outside backticks" 1 'HTTP route "PATCH /api/owls/:id"' 'Calling PATCH /api/owls/:id with a title still saves it.'
+check "a Kubernetes size outside backticks" 1 'size "2048Mi"' 'The pod still asks for 2048Mi of memory.'
+check "a bare ticket key is not a link" 1 'ticket "OWL-512" is not a link' 'This repeats what OWL-512 already asked for.'
+check "a linked ticket, UTF-8 and SHA-256 pass" 0 "" 'Same as [OWL-512](https://acme.atlassian.net/browse/OWL-512), with UTF-8 names and SHA-256 sums.'
+check "a bare status code is left alone" 0 "" 'The route now returns 403 for a caller outside the org.'
 check "per-comment numbering in JSON" 1 "comment 2: em dash" "[{\"body\":\"fine\"},{\"body\":\"hoot ${EM} hoot\"}]"
 
 echo "  --- $pass passed, $fail failed ---"
