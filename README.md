@@ -154,6 +154,7 @@ flowchart LR
     ludleth --> bonfire["/bonfire"]
     ludleth --> occam["/occam"]
     ludleth -. drafts or opens PRs .-> nicepr
+    ludleth -. files follow-ups .-> niceticket["/niceticket"]
     siegmeyer["/siegmeyer"] --> darkmoon
     siegmeyer --> bonfire
     siegmeyer --> occam
