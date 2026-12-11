@@ -78,7 +78,7 @@ Before showing the draft, re-read it against this list and fix every miss:
 6. Code, if any, is fenced with a language and ten lines or fewer.
 7. No sentence over about 20 words, no "Let's", no em dash.
 
-Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own). Ask whether to change anything. `/jira` creates it once you say so; it converts the Markdown for Jira.
+Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own). Ask whether to change anything. `/jira` creates it once you say so; it converts the Markdown for Jira. A caller whose invocation is already your word to create (`/ludleth --tickets`) gets the draft back with no question.
 
 ## Example
 
