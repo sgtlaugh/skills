@@ -146,6 +146,50 @@ assert "an unrelated stale worktree record is left alone" 1 "$(g worktree list |
 git -C "$R" worktree remove --force "$T/old-heist"; rm -f "$R/node_modules" "$R/tests/test_door.py"; g checkout -q -- rules.py
 assert "nothing is left behind after all runs" "1|" "$(g worktree list | wc -l | tr -d ' ')|$(ls "$TMPDIR")"
 
+echo "=== fresh imports ==="
+assert "a test command other than pytest skips the import check" 0 "$(bash "$M" --worktree "$R" --base "$BASE" --test "$CMD" --max 1 | grep -c '^imports')"
+PYT=$(for p in python3 "$HOME"/.pyenv/versions/*/bin/python; do "$p" -c 'import pytest' 2>/dev/null && { echo "$p"; break; }; done)
+if [ -z "$PYT" ]; then
+    echo "  SKIP: no Python with pytest installed"
+else
+    H="$T/harbor-repo"
+    git init -q "$H"
+    h() { git -C "$H" -c user.email=keeper@vault.test -c user.name=keeper "$@"; }
+    mkdir -p "$H/harbor" "$H/reef" "$H/tests"
+    printf 'from harbor.dock import Dock\n' > "$H/harbor/__init__.py"
+    printf 'class Dock:\n    pass\n' > "$H/harbor/dock.py"
+    printf 'from reef.coral import Coral\n\n\nclass Tide:\n    pass\n' > "$H/reef/__init__.py"
+    printf 'from reef import Tide\n\n\nclass Coral:\n    pass\n' > "$H/reef/coral.py"
+    printf 'def test_tide_tables():\n    assert True\n' > "$H/tests/test_tide.py"
+    h add . && h commit -qm 'feat: a harbor and a reef with an old import cycle'
+    HBASE=$(h rev-parse HEAD)
+    printf 'from harbor.dock import Dock\n\n\nclass Crane:\n    pass\n' > "$H/harbor/__init__.py"
+    printf 'from harbor import Crane\n\n\nclass Dock:\n    pass\n' > "$H/harbor/dock.py"
+    printf 'class Anemone:\n    pass\n' > "$H/reef/anemone.py"
+    printf 'class Lighthouse:\n    pass\n' > "$H/lighthouse.py"
+    h add . && h commit -qm 'feat: the dock lifts cargo with the crane'
+    PCMD="\"$PYT\" -m pytest -q -p no:cacheprovider {files}"
+    out=$(bash "$M" --worktree "$H" --base "$HBASE" --test "$PCMD")
+    has "a cycle the PR adds is a failed import, the old reef cycle is not counted" "imports: 2 of 4 fresh imports failed or unchecked, 2 more also fail at base" "$out"
+    has "the failed import names the cycle" "IMPORT FAILED harbor.dock: ImportError: cannot import name 'Crane' from partially initialized module 'harbor'" "$out"
+    has "a new module in a package that already fails at base is marked old" "IMPORT FAILED (also fails at base) reef.anemone:" "$out"
+    assert "the PR's failures come before the old ones" "harbor harbor.dock reef.anemone reef" "$(grep '^IMPORT' <<<"$out" | sed -E 's/ \(also fails at base\)//; s/^IMPORT FAILED ([^:]+):.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
+    assert "a module outside any package, a script more often than not, is never imported" 0 "$(grep -c 'lighthouse\|IMPORT FAILED reef' <<<"$out")"
+    has "no PR test still runs the import check" "mutation: skipped - the PR changes no test files" "$out"
+    assert "the probe and its results file are gone" "" "$(h status --porcelain --ignored)"
+    printf 'from harbor.dock import Dock\n' > "$H/harbor/__init__.py"
+    printf 'class Dock:\n    pass\n' > "$H/harbor/dock.py"
+    h add . && h commit -qm 'fix: the crane moves out of the harbor package'
+    has "every changed module importing cleanly says so" "imports: 2 fresh imports clean" "$(bash "$M" --worktree "$H" --base "$(h rev-parse HEAD~1)" --test "$PCMD")"
+    printf 'class Anchor:\n    pass\n' > "$H/harbor/anchor.py"
+    printf 'import os, signal\nos.kill(os.getppid(), signal.SIGKILL)\n' > "$H/harbor/sinkhole.py"
+    h add . && h commit -qm 'feat: a sinkhole that takes the test runner down'
+    out=$(bash "$M" --worktree "$H" --base "$(h rev-parse HEAD~1)" --test "$PCMD")
+    has "an import the probe run never finished is reported unchecked" "IMPORT UNCHECKED harbor.sinkhole: the probe test ended before this import finished" "$out"
+    has "a probe run that writes nothing says why" "imports: n/a - the import check did not run (exit" "$(bash "$M" --worktree "$H" --base "$(h rev-parse HEAD~1)" --test "$PCMD --no-such-tide-flag")"
+    assert "nothing is left behind by the import check" "1|" "$(h worktree list | wc -l | tr -d ' ')|$(ls "$TMPDIR")"
+fi
+
 echo ""
 echo "Results: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

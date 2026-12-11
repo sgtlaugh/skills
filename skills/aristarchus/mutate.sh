@@ -8,6 +8,10 @@
 # --budget is a hard deadline in seconds for the whole run, setup included; keep it under the caller's
 # own timeout so cleanup always runs.
 #
+# Then, for a pytest command, imports each changed module of a Python package in an interpreter of its own, through
+# the test command so the conftest applies; a failure is rerun at base, in the same scratch worktree, to mark old ones.
+# That check gets at most a third of --budget, and prints `imports:` with an `IMPORT FAILED` line per broken import.
+#
 # Never edits <dir>: mutants run in a scratch worktree of its state, removed on exit.
 # Uncommitted work in <dir> counts as changed too, so a caller can check tests it has not committed yet. Always exits 0
 # and prints one `mutation:` summary line - a check that can't run reports why and never blocks a review.
@@ -15,7 +19,7 @@
 # Runs from /tmp: a pyenv shim inside a repo whose .python-version names an uninstalled Python fails.
 export MUTATE_CALLER_PWD="$PWD"
 cd /tmp && exec python3 -I - "$@" <<'PY'
-import argparse, os, re, shlex, shutil, signal, subprocess, sys, tempfile, time
+import argparse, json, os, re, shlex, shutil, signal, subprocess, sys, tempfile, time
 
 TEST_RE = re.compile(r'(^|/)(TEST|tests?|__tests__)/|\.(spec|test)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|_test\.py$')
 SOURCE_RE = re.compile(r'\.(py|[cm]?[jt]sx?)$')
@@ -119,6 +123,88 @@ def run(cmd, wt, timeout):
         running.clear()
 
 
+def modules_of(changed, wt):
+    # A file outside any package is a script or setup.py more often than a module, and importing one runs it
+    mods = []
+    for f in changed:
+        if not f.endswith('.py') or TEST_RE.search(f) or not os.path.exists(os.path.join(wt, f)):
+            continue
+        d, parts = os.path.dirname(f), [os.path.basename(f)[:-3]]
+        while d and os.path.exists(os.path.join(wt, d, '__init__.py')):
+            parts.insert(0, os.path.basename(d))
+            d = os.path.dirname(d)
+        if len(parts) == 1:
+            continue
+        if parts[-1] == '__init__':
+            parts.pop()
+        names = ['.'.join(parts[:i]) for i in range(len(parts), 0, -1)]
+        mods += [(n, d) for n in names if n and (n, d) not in mods]
+    return mods
+
+
+def fresh_imports(wt, mods, tests, test_cmd_tpl, until, base):
+    # A test process has the app imported already, so an import cycle passes there and crashes a cold worker
+    over = len(mods) - 20
+    mods = mods[:20]
+    here = os.path.dirname(tests[0]) if tests else ('tests' if os.path.isdir(os.path.join(wt, 'tests')) else '')
+    results = import_probe(wt, mods, here, test_cmd_tpl, until)
+    if isinstance(results, str):
+        return [f'imports: n/a - the import check did not run ({results})']
+    failed = [(m, r) for m, r in mods if results.get(m, (1,))[0]]
+    old = set()
+    head_sha = git('rev-parse', 'HEAD', cwd=wt).stdout.strip()
+    if failed and not git('checkout', '-q', '--detach', base, cwd=wt).returncode:
+        # The nearest module that exists at base stands in for a new one: its import is what the new one runs first
+        stand_in = {m: next((p for p in ('.'.join(m.split('.')[:i]) for i in range(m.count('.') + 1, 0, -1))
+                             if os.path.exists(os.path.join(wt, r, *p.split('.')) + '.py')
+                             or os.path.exists(os.path.join(wt, r, *p.split('.'), '__init__.py'))), None) for m, r in failed}
+        roots = dict(failed)
+        probe = sorted({(p, roots[m]) for m, p in stand_in.items() if p})
+        at_base = import_probe(wt, probe, here, test_cmd_tpl, until) if probe else {}
+        if git('checkout', '-q', '--detach', head_sha, cwd=wt).returncode:
+            done('skipped - could not return the scratch worktree to the PR head after the base import check')
+        if isinstance(at_base, dict):
+            old = {m for m, p in stand_in.items() if p and at_base.get(p, (0,))[0]}
+    lines = []
+    for m, _ in sorted(failed, key=lambda f: f[0] in old):
+        rc, err = results.get(m, (None, None))
+        what = (err or ['no message'])[0][:240] if rc else 'the probe test ended before this import finished'
+        lines.append(f'IMPORT {"FAILED" if rc else "UNCHECKED"}{" (also fails at base)" if m in old else ""} {m}: {what}')
+    cap = f', {over} more over the 20-module cap' if over > 0 else ''
+    if not failed:
+        return [f'imports: {len(mods)} fresh imports clean{cap}']
+    return [f'imports: {len(failed) - len(old)} of {len(mods)} fresh imports failed or unchecked, '
+            f'{len(old)} more also fail at base{cap}'] + lines
+
+
+def import_probe(wt, mods, here, test_cmd_tpl, until):
+    # {module: (exit code, last stderr line)} for each import that finished, else why the run produced none
+    up = len([x for x in here.split('/') if x])
+    probe = os.path.join(here, 'test_aristarchus_fresh_imports.py')
+    os.makedirs(os.path.join(wt, here), exist_ok=True)
+    open(os.path.join(wt, probe), 'w').write(f'''import json, os, subprocess, sys
+import pytest
+BASE = os.path.abspath(os.path.join(os.path.dirname(__file__), *[".."] * {up}))
+CODE = "import importlib, sys; sys.path.insert(0, sys.argv[2]); importlib.import_module(sys.argv[1])"
+@pytest.mark.parametrize("mod,root", {mods!r})
+def test_aristarchus_fresh_imports(mod, root):
+    r = subprocess.run([sys.executable, "-c", CODE, mod, os.path.join(BASE, root)], capture_output=True, text=True, timeout=90)
+    with open(os.path.join(BASE, ".aristarchus-imports.json"), "a") as fh:
+        fh.write(json.dumps([mod, r.returncode, (r.stderr or "").strip().splitlines()[-1:]]) + "\\n")
+''')
+    # One test per module: pytest-timeout limits each test, and a cold import of a big app takes seconds
+    code, out = run(test_cmd_tpl.replace('{files}', shlex.quote(probe)).replace('{dirs}', shlex.quote(probe)), wt,
+                    max(1, until - time.time()))
+    res = os.path.join(wt, '.aristarchus-imports.json')
+    # Gone before the PR's own tests run: a {dirs} run would collect the probe again
+    os.remove(os.path.join(wt, probe))
+    if not os.path.exists(res):
+        tail = ' / '.join(l.strip() for l in (out or '').strip().split('\n')[-2:])[:200]
+        return f'{"timed out" if code is None else f"exit {code}"}: {tail}'
+    results = {m: (rc, err) for m, rc, err in (json.loads(l) for l in open(res) if l.strip())}
+    os.remove(res)
+    return results
+
 worktree = os.path.abspath(os.path.join(os.environ.get('MUTATE_CALLER_PWD', '/'), a.worktree))
 if git('rev-parse', '--git-dir', cwd=worktree).returncode:
     done(f'skipped - {worktree} is not a git worktree')
@@ -130,7 +216,8 @@ if '{files}' not in a.test and '{dirs}' not in a.test:
 head = snapshot(worktree)
 changed = git('diff', '--name-only', '--no-renames', '--diff-filter=AM', f'{a.base}...{head}', cwd=worktree).stdout.split()
 tests = sorted(f for f in changed if TEST_RE.search(f) and SOURCE_RE.search(f))
-if not tests:
+mods = modules_of(changed, worktree) if re.search(r'\bpy\.?test\b', a.test) else []
+if not tests and not mods:
     done('skipped - the PR changes no test files, so there are no tests to run its mutants against')
 targets = sorted({os.path.dirname(f) + '/' for f in tests}) if '{dirs}' in a.test else tests
 # The command runs in a shell, and a file name is the PR author's text
@@ -146,7 +233,7 @@ for f, n, text in added_lines(worktree):
         for m in re.finditer(pat, text):
             if not any(a0 <= m.start() < a1 for a0, a1 in strings):
                 mutants.append((f, n, text, m.start(), m.end(), rep))
-if not mutants:
+if not mutants and not mods:
     done('skipped - the PR adds no conditions to mutate')
 capped = len(mutants) - a.max
 mutants = mutants[:a.max]
@@ -173,11 +260,16 @@ try:
         code, out = run(a.setup, wt, max(1, min(120, deadline - time.time())))
         if code != 0:
             done(f'skipped - setup failed: {out.strip()[-200:]}')
+    imports = fresh_imports(wt, mods, tests, a.test, min(deadline, time.time() + a.budget / 3), a.base) if mods else []
+    if not tests:
+        done('skipped - the PR changes no test files, so there are no tests to run its mutants against', imports)
+    if not mutants:
+        done('skipped - the PR adds no conditions to mutate', imports)
     start = time.time()
     code, out = run(test_cmd, wt, max(1, deadline - start))
     base_secs = time.time() - start
     if code is None:
-        done(f'skipped - the PR\'s tests did not finish within the {a.budget}s budget | tests: {" ".join(targets)}')
+        done(f'skipped - the PR\'s tests did not finish within the {a.budget}s budget | tests: {" ".join(targets)}', imports)
     if code != 0:
         # The error line first: a stack trace's last lines name the file it passed through, not what failed
         lines = [l.strip() for l in out.strip().split('\n') if l.strip()]
@@ -185,7 +277,7 @@ try:
         err = next((l for l in lines if re.search(r'(?i)\b(error|exception)\b|cannot find|no module named', l)
                     and not re.match(r'(Traceback \(most recent|[\u2713\u2714])', l)), None)
         tail = ' / '.join(([err] if err else []) + [l for l in lines[-3:] if l != err])[:300]
-        done(f'skipped - the PR\'s tests already fail before any mutation (exit {code}): {tail} | tests: {" ".join(targets)}')
+        done(f'skipped - the PR\'s tests already fail before any mutation (exit {code}): {tail} | tests: {" ".join(targets)}', imports)
 
     results = []
     for f, n, text, s, e, rep in mutants:
@@ -221,7 +313,7 @@ try:
         summary += f', {capped} more over the --max {a.max} cap'
     survivors = [f'SURVIVED {f}:{n} `{text[s:e].strip()}` -> `{rep.strip() or "(removed)"}` | {text.strip()[:140]}'
                  for (f, n, text, s, e, rep), r in zip(mutants, results) if r == 'SURVIVED']
-    done(f'{summary} | tests: {" ".join(targets)} | baseline {int(base_secs)}s', survivors)
+    done(f'{summary} | tests: {" ".join(targets)} | baseline {int(base_secs)}s', imports + survivors)
 finally:
     cleanup()
 PY
