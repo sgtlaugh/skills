@@ -1,7 +1,7 @@
 ---
 name: sentry-fix
 description: Fix a Sentry issue end to end - decide whether it deserves a code fix at all, find the root cause at the deployed code, reproduce it with a failing test, fix it in the codebase's own style, and leave a commit on a local branch (`--pr` opens a pull request through /nicepr). Python and TypeScript.
-allowed-tools: Read, Write, Edit, Grep, Glob, Bash(curl:*), Bash(jq:*), Bash(tr:*), Bash(git:*), Bash(gh api:*), Bash(ls:*), Bash(date:*), Bash(yarn:*), Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(pytest:*), Bash(py.test:*), Bash(docker:*), Skill
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash(curl:*), Bash(jq:*), Bash(tr:*), Bash(git:*), Bash(gh api:*), Bash(ls:*), Bash(date:*), Bash(mkdir:*), Bash(cd:*), Bash(yarn:*), Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(pytest:*), Bash(py.test:*), Bash(docker:*), Skill
 argument-hint: "<issue-url|SHORT-ID> [--repo <path>] [--pr]"
 ---
 
@@ -21,7 +21,8 @@ Takes one Sentry issue and ends in one of two places: a **verdict that no code c
 
 1. **Deep-dive the issue** by following the `/sentry` skill (`~/.claude/skills/sentry/SKILL.md`): its Connection block, API rules, Issue Deep-Dive, Classify and Hand off sections, unchanged. You need the exception type and value, in-app frames, `handled`, first/last release, the latest event's release, `request_id`/`trace_id`, request method and URL, breadcrumbs, spread and the 24h trend.
 2. **Map the project to its repo** with the service catalog (`~/.config/claude-skills/services.md`, Services table) or `--repo`.
-3. **Work in a worktree, never in the user's checkout.** The checkout may sit on another branch with uncommitted work. Find the default branch (`git -C <repo> symbolic-ref --short refs/remotes/origin/HEAD`, else local `main` or `master`), then `git -C <repo> worktree add -b <branch> <tmpdir>/<branch> <default>` with the branch name from Phase 5. Every later read, test and commit happens in that worktree; stamp it with `git rev-parse --short HEAD`. A worktree has no untracked files, so apply the catalog's per-repo setup (e.g. linking `node_modules`) there. A no-fix verdict removes the worktree and its branch again.
+3. **Work in a worktree, never in the user's checkout.** The checkout may sit on another branch with uncommitted work. Find the org remote (`git -C <repo> remote -v`, the URL holding the GitHub org from the catalog) and its default branch, fetch it, then `git -C <repo> worktree add -b <branch> <dir> <remote>/<default>` with the branch name from Phase 5 and `<dir>` = `~/.cache/sentry-fix/<repo name>/<branch>-$(date +%Y%m%d-%H%M%S)` (`mkdir -p` its parent; `/tmp` is cleared on reboot, and uncommitted work with it). No org remote → base on the local `main` or `master`, never `HEAD`; a repo with no remote at all has nowhere to push, so a `--pr` run stops before `/nicepr` and the report says so. Stamp the base with `git -C <dir> rev-parse --short HEAD`. A worktree has no untracked files, so run the catalog's worktree setup (Fixes table) there. A no-fix verdict removes the worktree and its branch again.
+   **Every later command names `<dir>` in the same call** - `git -C <dir> ...`, `cd <dir> && <test command>` - and skills get it as `--dir <dir>`: the shell does not keep a `cd` into a directory outside the session's working directories, so a bare `git` runs in whatever checkout the session started in.
 4. **Read the code at the deployed release** (the catalog explains release formats, null releases and compiled frames). Read the crashing function's whole file, not the frame line alone.
 5. **Logs**, when `request_id` is tagged and the catalog names a log search skill: trace that request around the event's `dateCreated` for the inputs and the downstream calls. The request body and the downstream response usually decide the root cause.
 
@@ -29,7 +30,7 @@ Takes one Sentry issue and ends in one of two places: a **verdict that no code c
 
 Classify with `/sentry`'s **Classify** table (Noise, Third-party, Deliberate report, Handled 4xx, Needs a fix), including its rules on low volume and downstream 5xx. Before accepting **Needs a fix**, check one more class only this skill can see:
 
-- **Already fixed** - the crash site differs between the event's release and the repo's HEAD, and `git log <release>..HEAD -- <file>` shows a change that addresses it. Give the commit and recommend `/sentry fixed <issue> <release-with-it>` once it deploys.
+- **Already fixed** - the crash site differs between the event's release and the repo's HEAD, and `git -C <dir> log <release>..HEAD -- <file>` shows a change that addresses it. Give the commit and recommend `/sentry fixed <issue> <release-with-it>` once it deploys.
 
 Not **Needs a fix** → write the report (Phase 6) with the class, the evidence and the action, and stop. No branch.
 
@@ -56,8 +57,8 @@ Write a test that **fails at HEAD for the same reason the event failed** - same 
 1. **Minimal diff at the root cause**, in the sibling code's style. Keep status codes consistent with neighbouring routes. A new 4xx message tells the caller what to send instead (`resource must be field or label`); a message written for the server log (`resource of type undefined is not supported`) does not become a client error as-is.
 2. **Run the new test (now green) and the module's existing tests** (no regressions), plus the repo's lint or typecheck when its docs give a command for changed files.
 3. **Scope is the defect, not the line.** The same defect in sibling code that the same request can reach (the other lookups in the function, the other branch of the same handler) is part of this fix - fixing one of three identical crashes leaves the issue open. A different bug found on the way, even a real one, goes in the report as a follow-up. A related Sentry issue this change does not fix gets one line on why.
-4. **Commit** in the worktree, on the branch named `<catalog branch prefix, else "fix">/<short-id lowercased>-<three-word slug>`. Follow the repo's commit conventions (its CLAUDE.md, recent `git log`), and put `Fixes <SHORT-ID>` on its own line in the body - Sentry's commit integration resolves the issue when the commit deploys. If a hook blocks the commit, leave the change staged, print the intended message, and name the hook.
-5. **`--pr` only:** invoke `/nicepr --create` (Skill tool) on the branch, and give it the report's Root cause, Evidence and QA steps as context. Without `--pr`, never push.
+4. **Commit** in the worktree, staging only the files the fix touched (`git -C <dir> add <paths>`, never `-A`: that also commits the worktree setup's links), on the branch named `<catalog branch prefix, else "fix">/<short-id lowercased>-<three-word slug>`. Follow the repo's commit conventions (its CLAUDE.md, recent `git log`), and put `Fixes <SHORT-ID>` on its own line in the body - Sentry's commit integration resolves the issue when the commit deploys. If a hook blocks the commit, leave the change staged, print the intended message, and name the hook.
+5. **`--pr` only:** invoke `/nicepr --dir <dir> --create --yes` (Skill tool), giving it the report's Root cause, Evidence and QA steps as context, then `git -C <dir> checkout --detach` so the branch can be checked out elsewhere. A failed push or a merge conflict stops the run with the reason in the report. Without `--pr`, never push; the chat echo then ends with how to try it in your own checkout: `git -C <dir> checkout --detach && git -C <repo> checkout <branch>`.
 
 ## Phase 6 - Report
 
@@ -67,7 +68,7 @@ Save a new file at the absolute path `~/.claude/reports/sentry-fix/<SHORT-ID>.<t
 # sentry-fix: <SHORT-ID> - <title>
 <project> · <N events / N users lifetime> · release <sha> · repo <name @ sha>
 
-**Verdict:** <Fixed on branch `<name>` (commit <sha>, worktree <path>) | Not a code fix: <class> | Already fixed by <sha> | Stopped: <reason>>
+**Verdict:** <Fixed on branch `<name>` (commit <sha>, worktree <path>; PR <link | not opened: reason>, with --pr) | Not a code fix: <class> | Already fixed by <sha> | Stopped: <reason>>
 
 ## Gate
 <class> - <the signals that decided it>
@@ -103,6 +104,7 @@ sentry-fix: <SHORT-ID> - <verdict>
 Root cause: <one line>
 Test: <reproduced red → green | not reproduced: reason>
 Branch: <name> @ <sha> (+N/-N, <files>)   | Action: <filter/ignore/upgrade> (no-fix verdicts)
+PR: <link | not opened: reason>   (--pr only)
 Report → <absolute path>
 ```
 
@@ -111,7 +113,7 @@ Done only when the saved report has all of these; for one that can't exist, say 
 1. The gate class with the signals that decided it; for a no-fix verdict, the action to take instead.
 2. For a fix: the root-cause sentence with `path:line` and its falsifier marked checked or unchecked.
 3. For a fix: `Reproduced:` with the failing test's output, or `no` and the reason; and the after-fix test result.
-4. For a fix: the branch name, commit sha and worktree path, with `Fixes <SHORT-ID>` in the commit body.
+4. For a fix: the branch name, commit sha and worktree path, with `Fixes <SHORT-ID>` in the commit body; with `--pr`, the PR link or why it wasn't opened.
 5. Follow-ups, or "none".
 
 ## Guard rails
