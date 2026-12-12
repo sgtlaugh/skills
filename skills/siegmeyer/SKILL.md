@@ -1,16 +1,16 @@
 ---
 name: siegmeyer
-description: See the review on your own open PRs through - list the PRs whose feedback waits on you, judge every ask against the code with /darkmoon, then rebase the branch, fix test-first with /bonfire, review with /occam, commit, push with a lease pinned to the head it started from, refresh the description through /nicepr and draft the replies (--post posts them). It goes on alone only when every ask is a fix or already addressed, each upheld by darkmoon; anything else stops for your call. --triage stops after the verdicts.
-allowed-tools: Read, Write, Edit, Grep, Glob, Skill, Bash(git:*), Bash(gh api:*), Bash(gh search:*), Bash(printenv WORKSPACE), Bash(jq:*), Bash(ls:*), Bash(cp:*), Bash(mkdir:*), Bash(date:*), Bash(cd:*), Bash(ln:*), Bash(yarn:*), Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(pytest:*), Bash(py.test:*), Bash(docker:*), Bash(bash ~/.claude/skills/aristarchus/mutate.sh:*), Bash(bash ~/.claude/skills/humanize/voice-gate.sh:*)
+description: See the review on your own open PRs through - list the PRs whose feedback, merge conflict or own failing check waits on you, judge every ask against the code with /darkmoon, then rebase the branch, fix test-first with /bonfire, review with /occam, commit, push with a lease pinned to the head it started from, refresh the description through /nicepr and draft the replies (--post posts them). It goes on alone only when every ask is a fix, already addressed or a check failure not caused by the PR, each upheld by darkmoon; anything else stops for your call. --triage stops after the verdicts.
+allowed-tools: Read, Write, Edit, Grep, Glob, Skill, Bash(git:*), Bash(gh api:*), Bash(gh search:*), Bash(gh run view:*), Bash(printenv WORKSPACE), Bash(jq:*), Bash(ls:*), Bash(cp:*), Bash(mkdir:*), Bash(date:*), Bash(cd:*), Bash(ln:*), Bash(yarn:*), Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(pytest:*), Bash(py.test:*), Bash(docker:*), Bash(bash ~/.claude/skills/aristarchus/mutate.sh:*), Bash(bash ~/.claude/skills/humanize/voice-gate.sh:*)
 argument-hint: "[<PR-URL|owner/repo#N>] [--all] [--triage] [--post] [--no-run]"
 ---
 
 # /siegmeyer - see a PR's review through
 
-Siegmeyer of Catarina sees every quest through, however long it sits. This skill takes the review feedback on your own PR from unanswered to fixed, pushed and replied to, and stops for you wherever a call is yours.
+Siegmeyer of Catarina sees every quest through, however long it sits. This skill takes the review feedback on your own PR from unanswered to fixed, pushed and replied to, along with a merge conflict or a check the PR itself broke, and stops for you wherever a call is yours.
 
 ```
-/siegmeyer                       # list your open PRs whose feedback waits on you, then ask which
+/siegmeyer                       # list your open PRs whose feedback, conflict or failing check waits on you, then ask which
 /siegmeyer <PR>                  # judge, rebase, fix, commit, push, refresh the description, draft replies
 /siegmeyer <PR> --triage         # stop after the verdicts table: nothing edited
 /siegmeyer <PR> --post           # ... and post the replies, resolving the bot threads they close
@@ -24,12 +24,14 @@ Invoking `/siegmeyer` on a PR, or with `--all`, is your word to commit on that P
 
 ## Phase 0 - Find the work
 
-1. **No PR given: list.** `gh search prs --author=@me --state=open --json url,repository,number,title --limit 50`, then the Phase 1 query for each. Feedback waits on you when:
+1. **No PR given: list.** `gh search prs --author=@me --state=open --json url,repository,number,title --limit 50`, then the Phase 1 query for each. Work waits on you when:
    - a review thread is unresolved and its last comment is not yours, or
-   - a review body or conversation comment by someone else asks for a change or a reply (more than an approval, "LGTM" or thanks), and no comment or reply of yours on the PR came after it.
+   - a review body or conversation comment by someone else asks for a change or a reply (more than an approval, "LGTM" or thanks), and no comment or reply of yours on the PR came after it, or
+   - the PR conflicts with its base (`mergeable` is `CONFLICTING`), or
+   - a check fails at the PR's head and the same check passes on the base branch's latest commit, or has no result there (a workflow that runs only on pull requests). A check that fails on the base too is the base's problem, not this PR's, and is no ask.
 
-   Bots that only report (CI, coverage, deploy previews) are not feedback; a reviewing bot (Copilot) is. Show one row per PR: link, title, threads waiting, other comments waiting, who wrote them. Ask which PR to take, unless `--all`: then take each in that order, oldest waiting feedback first. One PR finishes, its Summary included, before the next starts; a stop on one PR ends that PR with its Summary and the run moves on, and a later reply names the PR it continues.
-2. **One PR.** Read it with the Phase 1 query. Stop and say why when it is not yours (author is not `gh api user --jq .login`), merged or closed, its head branch is not on your fork (`headRepositoryOwner` is not you), or **no feedback waits on you** ("nothing waits on you": rebasing or pushing without an ask is WRONG). `$WORKSPACE` (read with `printenv WORKSPACE`) unset → stop and ask; guessing a clones directory is WRONG.
+   Bots that only report (CI, coverage, deploy previews) are not feedback, but a check they report as failing can be work, as above; a reviewing bot (Copilot) is feedback. Show one row per PR: link, title, threads waiting, other comments waiting, who wrote them, conflict, failing checks. Ask which PR to take, unless `--all`: then take each in that order: oldest waiting feedback first, then the PRs whose only work is a conflict or a failing check. One PR finishes, its Summary included, before the next starts; a stop on one PR ends that PR with its Summary and the run moves on, and a later reply names the PR it continues.
+2. **One PR.** Read it with the Phase 1 query. Stop and say why when it is not yours (author is not `gh api user --jq .login`), merged or closed, its head branch is not on your fork (`headRepositoryOwner` is not you), or **nothing waits on you** - no feedback, no conflict and no failing check of its own ("nothing waits on you": rebasing or pushing without an ask is WRONG). `$WORKSPACE` (read with `printenv WORKSPACE`) unset → stop and ask; guessing a clones directory is WRONG.
 3. **Worktree, never your checkout.** In `$WORKSPACE/<repo>`, find the fork remote (the URL owner is your login) and the org remote (the URL owner is the PR's repo owner). `git -C $WORKSPACE/<repo> fetch <fork> <branch>` and `fetch <org> <base>` (`<base>` = the PR's `baseRefName`, which may be another feature branch), then `git -C $WORKSPACE/<repo> worktree add --detach <dir> <fork>/<branch>`, `<dir>` = `~/.cache/siegmeyer/<repo>/<branch>-$(date +%Y%m%d-%H%M%S)` (`mkdir -p` its parent; `/tmp` is cleared on reboot). Record `START` = `git -C <dir> rev-parse HEAD`; it must equal the PR's `headRefOid`, else fetch once more and, still different, stop. Run the catalog's worktree setup for the repo (Fixes table).
    **Every later command names `<dir>` in the same call** - `git -C <dir> ...`, `cd <dir> && <test command>` - including the git and test commands of the skills it runs: a bare `git add` or `git commit` lands in whatever checkout the session started in, often yours.
 4. **An earlier run's drafts** sit in `~/.cache/siegmeyer/replies/<owner>-<repo>-<n>/`, one file per thread named by the thread's first comment `databaseId` (`c<id>.md`), plus `conversation.md`. A draft whose thread got no reply from you since it was written was never posted: this run's draft for that thread replaces it, and posting both is WRONG. A draft for a thread now resolved is deleted.
@@ -40,7 +42,9 @@ One query reads the PR. A list that comes back at its `first:` limit has more: p
 
 ```bash
 gh api graphql -f query='query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) {
-  url title body state author { login } headRefName headRefOid baseRefName headRepositoryOwner { login }
+  url title body state mergeable author { login } headRefName headRefOid baseRefName headRepositoryOwner { login }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { nodes {
+    __typename ... on CheckRun { name conclusion databaseId detailsUrl } ... on StatusContext { context state targetUrl } } } } } } }
   reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine
     comments(first: 50) { nodes { databaseId author { login __typename } body createdAt url } } } }
   reviews(first: 50) { nodes { author { login __typename } state body submittedAt } }
@@ -52,8 +56,10 @@ gh api graphql -f query='query($o: String!, $r: String!, $n: Int!) { repository(
 - **Resolved threads are context.** They show what a reviewer settled; a fix that undoes one is WRONG.
 - **The ticket** through `/jira` (summary, description, acceptance criteria) when the branch or title holds a key, and the ticket's other PRs (`gh search prs '"<KEY>"' --state open`; both quote layers, or GitHub matches the key's halves apart). They set what is in scope.
 - **The repo's `CLAUDE.md`** and its catalog row.
+- **Failing checks.** For each check that failed at the head (a `conclusion` or `state` of `FAILURE`, `ERROR`, `TIMED_OUT`, `STARTUP_FAILURE` or `ACTION_REQUIRED`), read the same check on the base branch's latest commit: `gh api 'repos/<owner>/<repo>/commits/<base>/check-runs?check_name=<name>' --jq '.check_runs[] | [.name, .conclusion] | @tsv'`, or `gh api repos/<owner>/<repo>/commits/<base>/status --jq '.statuses[] | [.context, .state] | @tsv'` for a status. A check that fails there too is no ask. For the rest, read the log: an Actions check with `gh run view --job <databaseId> --repo <owner>/<repo> --log-failed`, another app's check run with `gh api repos/<owner>/<repo>/check-runs/<databaseId> --jq .output`. A status's `targetUrl` page is outside the grants: its ask rests on the status's own description, and the summary says the log went unread.
+- **A conflict.** `mergeable` of `UNKNOWN` means GitHub hasn't computed it yet: read it once more before deciding.
 
-Split every item into asks, one change or question each, and number them: `T1`, `T2` for thread asks, `R1` for review-body asks, `C1` for conversation asks. Each ask keeps the id of the thread or comment it came from.
+Split every item into asks, one change or question each, and number them: `T1`, `T2` for thread asks, `R1` for review-body asks, `C1` for conversation asks, `X1` for each failing check the base doesn't share, `M1` for a conflict with the base. Each ask keeps the id of the thread, comment, check or base it came from.
 
 ## Phase 2 - Judge every ask
 
@@ -67,14 +73,15 @@ Read the code at `START` in `<dir>` that each ask points to. When the ask is abo
 | `answer` | A question that changes no code |
 | `defer` | Right, but outside this PR: the reply names the follow-up; siegmeyer files nothing |
 | `yours` | A call only you make: product behavior, a promise of work in another repo, wider scope, reviewers who disagree with each other, or a security trade-off |
+| `not ours` | `X` asks only: the failure doesn't come from this PR's code - an infrastructure or runner error, a flaky test that passes when run locally at `START`, or a policy check the PR trips on purpose, as its description says. The evidence is quoted: the log line, the local passing run's output, or the description's sentence; without one it isn't `not ours`. Nothing to change |
 
-A bot's ask gets a verdict like anyone's; a bot is not right by default. Then run `/darkmoon --claims`. The claims open with `Code is at <dir>, commit <START>; read it there, not in the session's directory.` and then give one numbered claim per ask: the ask quoted verbatim (darkmoon may not reach GitHub to read it), its verdict, and the evidence behind it, a run's command and output quoted verbatim ("T2 is a fix: the pixel cap is skipped for SVG inside a CSS `data:` URL; `pytest tests/test_svg.py::test_css_data_url` at START fails with `<output>`; the fix is Y").
+A bot's ask gets a verdict like anyone's; a bot is not right by default. An `X` ask is a `fix` when its log points at the PR's own lines, or at code the base changed under it (the rebase fixes that); run the failing command locally at `START` to show it. For an `M` ask, list the conflicts with a trial merge in the worktree: `git -C <dir> merge --no-commit --no-ff <org>/<base>`, then `git -C <dir> diff --name-only --diff-filter=U` and each file's conflict hunks, then `git -C <dir> merge --abort`, which returns the worktree to `START`. Every conflict in one of Phase 3's shapes → `fix`, carried out by the rebase; any other → `yours`. Then run `/darkmoon --claims`. The claims open with `Code is at <dir>, commit <START>; read it there, not in the session's directory.` and then give one numbered claim per ask: the ask quoted verbatim (darkmoon may not reach GitHub to read it; an `X` ask quotes the failing log lines and the base's result, an `M` ask the conflicting files and hunks), its verdict, and the evidence behind it, a run's command and output quoted verbatim ("T2 is a fix: the pixel cap is skipped for SVG inside a CSS `data:` URL; `pytest tests/test_svg.py::test_css_data_url` at START fails with `<output>`; the fix is Y").
 
 **The gate - a fixed rule, not a judgment:**
-- Every ask is `fix` or `addressed`, and darkmoon upheld each of those claims → go on alone. `addressed` counts with `fix`: it changes no code, and its reply only says where.
-- Anything else → stop with the table (ask, verdict, darkmoon's verdict, evidence) and a draft reply for each `push back`, `answer` and `defer`, gated as Phase 6 says. Your reply continues the run with your calls applied; "go" takes the table as it stands. Any claim darkmoon did not uphold - Weak, Refuted or Can't-determine, for a `fix` or an `addressed` alike, whatever the reason it gives - stops the run: going on from an unverified verdict is WRONG.
+- Every ask is `fix`, `addressed` or `not ours`, and darkmoon upheld each of those claims → go on alone. `addressed` and `not ours` count with `fix`: they change no code.
+- Anything else → stop with the table (ask, verdict, darkmoon's verdict, evidence) and a draft reply for each `push back`, `answer` and `defer`, gated as Phase 6 says. Your reply continues the run with your calls applied; "go" takes the table as it stands. Any claim darkmoon did not uphold - Weak, Refuted or Can't-determine, for a `fix`, `addressed` or `not ours` alike, whatever the reason it gives - stops the run: going on from an unverified verdict is WRONG.
 - `--triage` → show the table and stop, whatever it holds.
-- No ask is `fix` (all `addressed`, or your calls left none) → skip Phases 3 to 5: nothing is rebased, committed or pushed, and Phase 6 drafts the replies against `START`.
+- No ask is `fix` (all `addressed` or `not ours`, or your calls left none) → skip Phases 3 to 5: nothing is rebased, committed or pushed, and Phase 6 drafts the replies against `START`.
 
 ## Phase 3 - Rebase
 
@@ -90,6 +97,7 @@ A bot's ask gets a verdict like anyone's; a bot is not right by default. Then ru
 ## Phase 4 - Fix, one ask at a time
 
 1. **Each `fix` through `/bonfire`** with the Skill tool: the ask, its verdict's evidence and `<dir>` as its arguments, plus `--commit`. The Phase 2 table stands in for bonfire's confirmation gate, so it never stops to ask; and every git and test command bonfire runs names `<dir>` (`git -C <dir> add <paths>`, `git -C <dir> commit`, `cd <dir> && <test>`). bonfire commits per behavior, each subject saying what changed and why ("address review comments" is WRONG). A constant, copy or config change gets a direct edit, the existing tests and its own commit. To show a finished test fails without the fix, run it in a second worktree at `REBASED` (`git -C $WORKSPACE/<repo> worktree add --detach <dir>-base REBASED`, the catalog's setup, the test files copied in, then `worktree remove --force <dir>-base`). `git stash` is WRONG: the stash is shared with your checkout.
+   An `X` ask starts by running the failing check's own command locally (from the CI config or the failed log) and seeing it fail; that command is its test. A lint or format failure is a direct edit with the repo's formatter in its own commit; a failing test goes through bonfire like any `fix`. An `X` ask the rebase already fixed needs only that check run again, now passing.
 2. **Scope is the ask.** A fix that needs files the PR doesn't touch, a refactor, or a second behavior the ask didn't request → stop and ask: that widens the PR.
 3. **Commits a reviewer saw are never rewritten**, beyond the rebase. A later change to a commit this run made (an `/occam` fix, a test that kills a mutant) is `git -C <dir> commit --fixup=<that commit>`, folded before the push with `GIT_SEQUENCE_EDITOR=: git -C <dir> rebase -i --autosquash REBASED`; check `git -C <dir> log --oneline REBASED..` shows no `fixup!` line.
 4. **Tests** use the catalog's test command (Fixes table), else the repo's `CLAUDE.md`, else its CI config. Start prerequisites only with the catalog's start command and stop what you started. No known command, or `--no-run` → `Tests: not run - <reason>`, and no reply says the fix was tested.
@@ -107,7 +115,7 @@ A bot's ask gets a verdict like anyone's; a bot is not right by default. Then ru
 
 ## Phase 6 - Replies
 
-One reply per ask that needs one, in its own thread; review-body and conversation asks get one conversation comment that quotes each ask in a few words.
+One reply per ask that needs one, in its own thread; review-body and conversation asks get one conversation comment that quotes each ask in a few words. `X` and `M` asks get none: the push and the summary answer them.
 
 - **Short and plain**, the way you write them: one or two sentences, under 200 characters of prose; a `push back` or `answer` may run three sentences, under 350.
   - `fix`: what changed and its commit, `Fixed in [abc1234](https://github.com/<owner>/<repo>/commit/<sha>)`, plus one sentence only when the fix differs from what was asked.
@@ -129,7 +137,10 @@ siegmeyer: <owner>/<repo>#<n> - <title>
 | Ask | From | Where | Ask in brief | Verdict | darkmoon | Commits | Reply |
 |-----|------|-------|--------------|---------|----------|---------|-------|
 | T1 | <login> | path:line | ... | fix | Upheld | abc1234, def5678 | drafted / posted <link> |
+| X1 | <check name> | log | ... | fix | Upheld | 0a1b2c3 | none |
 
+Checks: <each failing check at START - fixed, not ours (why), or still failing | none failing>
+Conflict: <none | resolved in the rebase | stopped - why>
 Rebase: <onto <org>/<base> at <sha> - clean | resolved: each file and shape, with the range-diff | stopped - why>
 Tests: <N passed - the command | not run - reason>
 Mutation: <N killed, M survived - the test added for each | not run - reason>
@@ -145,10 +156,11 @@ Follow-ups: <each deferred ask, or "none">
 
 Completion contract - each of these appears, or the summary says why it can't:
 1. A row per ask with its verdict, darkmoon's verdict, and its commits or reply.
-2. The gate's outcome: went on alone (every ask a fix or addressed, all upheld) or the reason it stopped.
+2. The gate's outcome: went on alone (every ask a fix, addressed or not ours, all upheld) or the reason it stopped.
 3. Each commit of the run (`git -C <dir> log --oneline REBASED..`), every one listed under the ask it serves (bonfire commits per behavior, so one ask may have several), plus any rebase-repair commit, and no `fixup!` line.
 4. The test, mutation, occam and wider-run results, each from a run that happened or marked not run with its reason.
-5. The push line with both SHAs, and the description, replies and worktree lines.
+5. The push line with both SHAs, and the checks, conflict, description, replies and worktree lines.
+6. With `--all`, after the last PR: one roll-up table, a row per PR listed - link, what waited (threads, comments, conflict, failing checks), the outcome line, the pushed head or "not pushed", the replies path - then every stop with its question.
 
 ## Guard rails
 
