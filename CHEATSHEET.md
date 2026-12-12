@@ -168,7 +168,8 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 **`/sentry-fix`**
 
 ```text
-/sentry-fix OWL-API-511                   # gate, red test, root-cause fix, commit on a local branch
+/sentry-fix OWL-API-511                   # gate, red test, root-cause fix, sibling/probe/mutation/occam checks, commit
+/sentry-fix OWL-API-511 --repo <path>     # the repo to fix, when the catalog can't map the project
 /sentry-fix OWL-API-511 --pr              # same, then open the PR via /nicepr --create
 ```
 
