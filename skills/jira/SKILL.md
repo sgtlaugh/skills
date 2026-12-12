@@ -89,6 +89,7 @@ curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue" -H "Authorization
 curl -sS --fail-with-body -X PUT "$JIRA_URL/rest/api/3/issue/PROJ-123" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" \
   -d '{"fields": {"summary": "Updated title"}}'
 ```
+A field holding several people (Code Reviewers, Collaborators: `editmeta` shows `"schema": {"type": "array", "items": "user"}` with an `add` operation) takes `{"update": {"<field id>": [{"add": {"accountId": "<id>"}}]}}`. A `fields` PUT replaces the whole list, so adding someone that way removes the people already there, which is WRONG.
 
 ### Assign Ticket
 ```bash
