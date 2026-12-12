@@ -15,7 +15,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Research something without bluffing | `/solaire <question>` |
 | Build a feature test-first | `/bonfire <feature>` |
 | Take a ticket all the way to PRs | `/ludleth <TICKET-ID> --pr` |
-| Answer the review on my own PR | `/siegmeyer <PR-URL>` |
+| Answer the review, or fix a conflict or failing check, on my own PR | `/siegmeyer <PR-URL>` |
 | Get unstuck on a bug, and learn why | `/duck <bug>` |
 | Find holes in a spec before it's built | `/gadfly <spec>` |
 | Turn a PRD into a spec | `/forge <prd>` |
@@ -102,11 +102,11 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 **`/siegmeyer`**
 
 ```text
-/siegmeyer                                 # list your open PRs whose review feedback waits on you
+/siegmeyer                                 # list your open PRs whose review feedback, conflict or failing check waits on you
 /siegmeyer <PR-URL>                        # judge each ask, rebase, fix test-first, push, refresh the description, draft replies
 /siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
-/siegmeyer --all                           # every listed PR in turn
+/siegmeyer --all                           # every listed PR in turn, then one roll-up table
 ```
 
 **`/duck`**
@@ -262,7 +262,7 @@ Rough numbers from a few runs; they vary with repo size. `-` means not recorded.
 ## Habits that work
 
 - **Review, then describe.** `/occam` before committing, `/nicepr --create` to open the PR.
-- **Judge the review before you answer it.** `/siegmeyer <PR> --triage` shows each ask's verdict with nothing edited; a run without it fixes and pushes only when every ask is an upheld fix.
+- **Judge the review before you answer it.** `/siegmeyer <PR> --triage` shows each ask's verdict with nothing edited; a run without it goes on alone only when every ask is an upheld fix, already addressed, or a check failure the PR didn't cause.
 - **Doubt the confident answer.** When a response sounds too sure, `/darkmoon` it.
 - **Spec loop.** `/forge` drafts, `/gadfly` attacks, you decide, repeat until no blockers remain.
 - **High stakes, more runs.** One run is a sample: three `/gadfly` runs on the same spec found 12, 8 and 5 issues. `/jury gadfly <spec>` or `/jury aristarchus <PR> --headless` shows which findings were consistent and which were luck.

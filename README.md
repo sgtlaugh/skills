@@ -99,7 +99,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/bonfire`](skills/bonfire/SKILL.md) | Test-first loop: failing test, least code, refactor | pytest, mocha, jest or vitest |
 | [`/duck`](skills/duck/SKILL.md) | A sarcastic rubber duck that asks until you see the bug | |
 | [`/ludleth`](skills/ludleth/SKILL.md) | A ticket to a tested change per repo, committed or opened as PRs on request | Jira, gh, `services.md`, `$WORKSPACE` |
-| [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
+| [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review, merge conflict or broken check on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
 | **Design** | | |
 | [`/gadfly`](skills/gadfly/SKILL.md) | Attacks a tech spec before it gets built | |
 | [`/forge`](skills/forge/SKILL.md) | Turns a PRD into a grounded spec draft | |
