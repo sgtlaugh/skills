@@ -88,6 +88,7 @@ Write the plan, then check it against the ticket line by line:
   4. **Sprint.** A sub-task always sits in its parent's sprint, so it is skipped and the parent named. Already in an open sprint → skip. Otherwise the board's one active sprint (`/rest/agile/1.0/board/<board>/sprint?state=active`), through `POST /rest/agile/1.0/sprint/<id>/issue`; zero or several active sprints, or no `board` → skip and say so. That endpoint answers 204 even when it changed nothing, so re-read the ticket's sprint before reporting a move.
 
   A failed step is reported and the rest still run; the PRs are open either way. These writes are `/jira`'s yes for this run, the same word `--pr` gives to push. The claim never posts a comment.
+- **Free the branches (`--pr`, last).** `git -C <dir> checkout --detach` in each worktree: a branch a worktree holds can't be checked out anywhere else, so your own `git checkout <branch>` and siegmeyer's catch-up step would fail on it.
 - A commit or push that a hook blocks stops the run: leave the work as it is and name the hook.
 
 ## Summary - the run is NOT done until it shows
@@ -115,7 +116,7 @@ Jira: <assigned | skipped - reason> · <N points | kept - M | skipped - reason> 
 Tickets: <each filed ticket key and title, each duplicate linked instead | none to file | <KEY> filed, link failed - reason | failed - reason, with the draft>   (--tickets only)
 ```
 
-Then, with `--commit`, each repo's PR draft (title and body). The last line tells the user where the work is: with no flag, "the change is uncommitted in <dir>; commit it with `git -C <dir> add <paths> && git -C <dir> commit`" (a rerun stops on the worktree's changes); with `--commit` or `--pr`, how to try it in their own checkout: `git -C <dir> checkout --detach && git -C $WORKSPACE/<repo> checkout <branch>`, which frees the branch without deleting the worktree.
+Then, with `--commit`, each repo's PR draft (title and body). The last line tells the user where the work is: with no flag, "the change is uncommitted in <dir>; commit it with `git -C <dir> add <paths> && git -C <dir> commit`" (a rerun stops on the worktree's changes); with `--commit`, how to try it in their own checkout: `git -C <dir> checkout --detach && git -C $WORKSPACE/<repo> checkout <branch>`, which frees the branch without deleting the worktree; with `--pr`, the branch is already free: `git -C $WORKSPACE/<repo> checkout <branch>`.
 
 Completion contract - each of these appears, or the summary says why it can't:
 1. A row per repo with branch, worktree, diff and a test result that ran (or `not run - <reason>`).
