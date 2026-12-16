@@ -120,6 +120,28 @@ out=$(C stats 2>&1); C session 2 3 >/dev/null 2>&1; rc=$?
 assert "a broken cards.json is named, and the session still logs" "1:0" "$(grep -c 'is not JSON' <<<"$out"):$rc"
 mv "$T/cards.keep" "$T/state/cards.json"
 
+echo "=== verify.sh ==="
+# gh contents stub: the perch file at abc7, base64 like the API returns it
+printf 'def perch():\n    try:\n        land()\n    except TimeoutError:\n        retry(perch)\n' | base64 -w0 > "$T/perch.b64" 2>/dev/null || printf 'def perch():\n    try:\n        land()\n    except TimeoutError:\n        retry(perch)\n' | base64 > "$T/perch.b64"
+cat > "$T/bin/gh" <<'EOF2'
+#!/usr/bin/env bash
+case "$*" in
+    *"contents/roost/perch.py?ref=abc7"*) jq -n --rawfile c "$STUB/perch.b64" '{content: $c}' ;;
+    *) echo '{"message": "Not Found"}'; exit 1 ;;
+esac
+EOF2
+chmod +x "$T/bin/gh"
+V() { bash "$Q/verify.sh" --repo barn/roost --sha abc7 --path "$1" --quote "$T/quote.txt"; }
+printf '    except TimeoutError:\n...\n        retry(perch)\n' > "$T/quote.txt"
+assert "quoted lines that are in the file, an elision mark between them: ok" "ok:0" "$(V roost/perch.py):$?"
+printf '    except TimeoutError:\n        retry(perch, times=3)\n' > "$T/quote.txt"
+out=$(V roost/perch.py); rc=$?
+assert "a line the commit doesn't hold is named, exit 1" "missing: retry(perch, times=3):1" "$out:$rc"
+out=$(V roost/den.py); rc=$?
+assert "a file the commit doesn't have: missing, exit 1" "1:1" "$(grep -c 'is not readable' <<<"$out"):$rc"
+: > "$T/quote.txt"
+assert "an empty quote is no proof" "1" "$(V roost/perch.py >/dev/null; echo $?)"
+
 echo ""
 echo "Results: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
