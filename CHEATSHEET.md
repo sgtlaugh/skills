@@ -28,6 +28,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Lint a skill I just edited | `/kiln <skill>` |
 | See if a skill's output is stable | `/jury <skill> <args>` |
 | Find habits worth fixing in my sessions | `/velka` |
+| Learn what my agents shipped this week | `/quelana` |
 | Make text sound like a person wrote it | `/humanize` |
 
 ## Reviews and PRs
@@ -217,6 +218,14 @@ Drafts only; `/jira` creates the ticket once you have read it.
 /jury <skill> <args> --n 5                # more runs
 /jury <skill> <args> --headless           # separate processes, for skills with agents
 /jury --merge <runs-dir>                  # re-merge saved runs, no re-run
+```
+
+**`/quelana`**
+
+```text
+/quelana                                  # since your last lesson (max 14 days), else 7 days
+/quelana --since 2026-12-01               # a window of your choosing
+/quelana --preview                        # write the lesson to ~/.cache/quelana/, ask nothing
 ```
 
 **`/velka`**
