@@ -5,7 +5,7 @@ cd /tmp && exec python3 -I - "$@" <<'PY'
 """Each PR you merged since --since (a UTC date, or N days back), with its title, ticket, merge commit, files, lines,
 review threads by people, and a score with its reasons (no model involved):
 
-  new to you  files you had no commit in before QUELANA_KNOWN_BEFORE, read from your clone under $WORKSPACE/<repo>.
+  new to you  files you had no commit in before LOGAN_KNOWN_BEFORE, read from your clone under $WORKSPACE/<repo>.
               Set it to the day agents began committing as you: later history is theirs. Unset, novelty is skipped.
               A file the PR adds has no history, so it never counts; a renamed one is checked under its old path.
   on-call     added lines that touch failure handling, migrations, auth, config, queues or deletes
@@ -60,11 +60,11 @@ try:
     since = today - datetime.timedelta(days=int(m.group(1))) if m else datetime.date.fromisoformat(a.since)
 except ValueError:
     give_up(f'--since takes YYYY-MM-DD or a number of days like 7d, not {a.since!r}')
-known_before = os.environ.get('QUELANA_KNOWN_BEFORE', '')
+known_before = os.environ.get('LOGAN_KNOWN_BEFORE', '')
 
 org = a.org
 if not org:
-    catalog = os.path.expanduser(os.environ.get('QUELANA_CATALOG', '~/.config/claude-skills/services.md'))
+    catalog = os.path.expanduser(os.environ.get('LOGAN_CATALOG', '~/.config/claude-skills/services.md'))
     if os.path.exists(catalog):
         hit = re.search(r'^\|\s*GitHub org\s*\|\s*`?([\w.-]+)`?\s*\|', open(catalog).read(), re.M)
         org = hit.group(1) if hit else None
@@ -79,7 +79,7 @@ if len(found) >= a.limit:
 me = (gh('api', 'user') or {}).get('login', '')
 workspace = os.environ.get('WORKSPACE', '')
 if not known_before:
-    warn('QUELANA_KNOWN_BEFORE is unset, so "new to you" is skipped: set it to the day agents began committing as you')
+    warn('LOGAN_KNOWN_BEFORE is unset, so "new to you" is skipped: set it to the day agents began committing as you')
 elif not workspace:
     warn('WORKSPACE is unset, so "new to you" is skipped: point it at the directory holding your clones')
 

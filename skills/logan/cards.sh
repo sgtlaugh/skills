@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # cards.sh <add | due | answer | session | stats>: the questions you missed, asked again a week and then a month later.
-# State lives in QUELANA_STATE (default ~/.local/state/quelana), never in the repo.
+# State lives in LOGAN_STATE (default ~/.local/state/logan), never in the repo.
 exec python3 -I - "$@" <<'PY'
 """
   cards.sh add --file <card.json>          a card you missed: {id, pr, context, question, options, answer, quote, why, permalink}
@@ -11,7 +11,7 @@ exec python3 -I - "$@" <<'PY'
 """
 import argparse, datetime, json, os, sys
 
-STATE = os.path.expanduser(os.environ.get('QUELANA_STATE', '~/.local/state/quelana'))
+STATE = os.path.expanduser(os.environ.get('LOGAN_STATE', '~/.local/state/logan'))
 CARDS, SESSIONS = os.path.join(STATE, 'cards.json'), os.path.join(STATE, 'sessions.jsonl')
 # Box 1 waits a week, box 2 a month; past box 2 a card is retired (Cepeda 2008: the gap grows with the retention wanted)
 WAIT = {1: 7, 2: 30}

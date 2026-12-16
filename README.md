@@ -114,7 +114,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/kiln`](skills/kiln/SKILL.md) | Lints a SKILL.md for rules that won't bind | |
 | [`/jury`](skills/jury/SKILL.md) | Runs a skill N times and compares the runs | |
 | [`/velka`](skills/velka/SKILL.md) | Mines your past sessions for habits | |
-| [`/quelana`](skills/quelana/SKILL.md) | A weekly 10-minute quiz on what your agents merged: predict, then see the code | gh, `services.md`; `$WORKSPACE` and `QUELANA_KNOWN_BEFORE` for novelty |
+| [`/logan`](skills/logan/SKILL.md) | A weekly 10-minute quiz on what your agents merged: predict, then see the code | gh, `services.md`; `$WORKSPACE` and `LOGAN_KNOWN_BEFORE` for novelty |
 | [`/humanize`](skills/humanize/SKILL.md) | Strips AI writing patterns from text | |
 
 `/gadfly-deep` also shows under `/`: it is the deep review `/gadfly` and `/forge` run. Run `/gadfly` instead.
@@ -199,7 +199,7 @@ cd ~/Github/skills && find ~/.claude -lname "$PWD/*" -delete && find ~/.claude/s
 This keeps the following, for you to delete by hand if you want:
 
 - **Config:** `~/.config/claude-skills/`
-- **Reports and caches:** `~/.claude/reports/`, `~/.claude/jury-runs/`, `~/.claude/velka/`, `~/.local/state/quelana/` (missed questions and sessions), `~/.cache/quelana/`
+- **Reports and caches:** `~/.claude/reports/`, `~/.claude/jury-runs/`, `~/.claude/velka/`, `~/.local/state/logan/` (missed questions and sessions), `~/.cache/logan/`
 
 ---
 

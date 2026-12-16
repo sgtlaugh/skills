@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests for skills/quelana: collect.sh against a stubbed gh and a throwaway clone, cards.sh on a temp store
+# Tests for skills/logan: collect.sh against a stubbed gh and a throwaway clone, cards.sh on a temp store
 DIR="$(cd "$(dirname "$0")" && pwd)"
-Q="$DIR/../skills/quelana"
+Q="$DIR/../skills/logan"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 assert() { if [ "$2" = "$3" ]; then echo "  PASS: $1"; pass=$((pass+1)); else echo "  FAIL: $1 (expected '$2', got '$3')"; fail=$((fail+1)); fi; }
@@ -41,7 +41,7 @@ echo "x = 0" > "$R/roost/nest.py"; g add .; GIT_AUTHOR_DATE=2023-05-23T10:00:00 
 echo "p = 0" > "$R/roost/perch.py"; g add .; g commit -qm "chore: perch, recently, by an agent as you"
 
 echo "=== collect.sh ==="
-out=$(QUELANA_KNOWN_BEFORE=2025-01-01 bash "$Q/collect.sh" --since 2025-07-05 --org barn 2>"$T/err")
+out=$(LOGAN_KNOWN_BEFORE=2025-01-01 bash "$Q/collect.sh" --since 2025-07-05 --org barn 2>"$T/err")
 assert "every merged PR comes back, the risky one first and the routine one last" "7 9 8" "$(jq -r '[.[].number] | join(" ")' <<<"$out")"
 p9=$(jq -c '.[] | select(.number == 9)' <<<"$out")
 assert "a docs file full of on-call words scores no on-call" "0" "$(jq -r '[.reasons[] | select(startswith("on-call"))] | length' <<<"$p9")"
@@ -65,8 +65,8 @@ jq '.[0:2]' "$T/search.json" > "$T/search2.json"; mv "$T/search2.json" "$T/searc
 bash "$Q/collect.sh" --since 2025-07-05 --org barn --limit 2 >/dev/null 2>"$T/err"
 assert "a search that hits --limit says some PRs were left out" "1" "$(grep -c 'hit --limit 2' "$T/err")"
 bash "$Q/collect.sh" --since 2025-07-05 --org barn >/dev/null 2>"$T/err"
-assert "without QUELANA_KNOWN_BEFORE novelty is skipped, saying how to turn it on" "1" "$(grep -c 'QUELANA_KNOWN_BEFORE is unset' "$T/err")"
-QUELANA_KNOWN_BEFORE=2025-01-01 WORKSPACE="$T/empty" bash "$Q/collect.sh" --since 2025-07-05 --org barn >/dev/null 2>"$T/err"
+assert "without LOGAN_KNOWN_BEFORE novelty is skipped, saying how to turn it on" "1" "$(grep -c 'LOGAN_KNOWN_BEFORE is unset' "$T/err")"
+LOGAN_KNOWN_BEFORE=2025-01-01 WORKSPACE="$T/empty" bash "$Q/collect.sh" --since 2025-07-05 --org barn >/dev/null 2>"$T/err"
 assert "a repo with no clone under WORKSPACE is named once" "1" "$(grep -c 'no clone of barn/roost' "$T/err")"
 out=$(bash "$Q/collect.sh" --since 2w --org barn 2>"$T/err"); rc=$?
 assert "a --since it can't read: an empty list, exit 0, and why" "[]:0:1" "$(jq -c . <<<"$out"):$rc:$(grep -c 'takes YYYY-MM-DD' "$T/err")"
@@ -82,7 +82,7 @@ out=$(bash "$Q/collect.sh" --since 3d 2>"$T/err")
 assert "no org anywhere: an empty list and a reason, never a crash" "[]:1" "$(jq -c . <<<"$out"):$(grep -c 'no GitHub org' "$T/err")"
 
 echo "=== cards.sh ==="
-export QUELANA_STATE="$T/state"
+export LOGAN_STATE="$T/state"
 C() { bash "$Q/cards.sh" "$@"; }
 card() { jq -nc --arg id "$1" '{id: $id, pr: "https://github.com/barn/roost/pull/7", question: "What doesn'"'"'t the perch do on a timeout?", options: ["a", "b", "c"], answer: "b", why: "it retries"}' > "$T/card.json"; echo "$T/card.json"; }
 C add --file "$(card owl-7)"
