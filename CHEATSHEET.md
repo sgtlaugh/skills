@@ -16,6 +16,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Build a feature test-first | `/bonfire <feature>` |
 | Take a ticket all the way to PRs | `/ludleth <TICKET-ID> --pr` |
 | Answer the review, or fix a conflict or failing check, on my own PR | `/siegmeyer <PR-URL>` |
+| Run a batch of tickets or PRs unattended, in parallel lanes | `/firelink <keys or PR links> --lanes 2` |
 | Get unstuck on a bug, and learn why | `/duck <bug>` |
 | Find holes in a spec before it's built | `/gadfly <spec>` |
 | Turn a PRD into a spec | `/forge <prd>` |
@@ -108,6 +109,17 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
 /siegmeyer --all                           # every listed PR in turn, then one roll-up table
+```
+
+**`/firelink`**
+
+```text
+/firelink PROJ-12 PROJ-15 <PR-URL>         # mode per input: ludleth for a ticket, siegmeyer for your PR; 2 lanes
+/firelink --file queue.md --lanes 3        # one item per line, notes after " - "; at most 3 lanes
+/firelink PROJ-12 --siegmeyer              # the ticket's open PRs, through /siegmeyer
+/firelink <PR-URLs> --review               # /aristarchus on each, reports only
+/firelink status                           # done, running, waiting, each item's result line
+/firelink resume                           # relaunch a stopped run; finished items are skipped
 ```
 
 **`/duck`**

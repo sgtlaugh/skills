@@ -1,6 +1,6 @@
 # Service catalog
 
-Facts about your systems, read by the ops skills (sentry, sentry-fix, ludleth, triage, firewatch, aristarchus) from
+Facts about your systems, read by the ops skills (sentry, sentry-fix, ludleth, siegmeyer, firelink, triage, firewatch, aristarchus) from
 `~/.config/claude-skills/services.md` - `install.sh` copies this template there; fill it in.
 No secrets here - tokens live in `~/.config/claude-skills/credentials.json`.
 A skill that needs a value missing from this file asks; it never guesses a host, repo or org.
@@ -60,6 +60,18 @@ Test commands run from the repo root. `{files}` is the test files to run and `{d
 |---|---|---|---|
 | `<your repo, e.g. owl-api>` | `pytest -q {files}` | none | Postgres on `localhost:5432`: `docker run -d --rm --name owl-pg -p 5432:5432 postgres:16` |
 | `<your repo, e.g. owl-gateway>` | `npm test -- {dirs}` | `ln -s $WORKSPACE/owl-gateway/node_modules node_modules` | none |
+
+### Test isolation
+
+Read by `/firelink` to run batches in parallel lanes. Each row is a shared service a repo's tests use. With lane env, every lane gets its own copy at once (`{lane}` becomes the lane number, 1 to 3); with none, the service serves one lane at a time. Lane setup runs at each runner start for each lane, so it has to succeed when that lane's copy is already up. Leave the table out and each repo with prerequisites above serves one lane at a time.
+
+| Repo | Shared service | Lane env | Lane setup |
+|---|---|---|---|
+| `<your repo, e.g. owl-api>` | `<service, e.g. owl-pg>` | `<VAR=value with {lane}, e.g. OWL_TEST_DB=owl_test_{lane}, or none>` | `<command safe to rerun, e.g. docker start owl-cache-{lane} 2>/dev/null \|\| docker run -d --name owl-cache-{lane} -p 127.0.0.{lane}:6379:6379 redis:7, or none>` |
+
+### Batch rules
+
+Lines `/firelink` appends to every item's prompt: test commands that differ from the table, retry notes for flaky internal hosts, commit rules. `<your rules, or none>`
 
 ## Jenkins
 

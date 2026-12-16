@@ -45,7 +45,7 @@ Claude Code skills that make the agent prove it.
 
 4. Re-run `install.sh` until the checklist is green, then restart Claude Code and type `/`. Re-run it after every pull.
 
-Every skill needs Claude Code, jq and curl 7.76+, on Linux or macOS with bash 3.2+. Common usage is in [`CHEATSHEET.md`](CHEATSHEET.md); every flag is in each skill's `SKILL.md`.
+Every skill needs Claude Code, jq and curl 7.76+, on Linux or macOS with bash 3.2+; `/firelink` also needs python3 3.8+. Common usage is in [`CHEATSHEET.md`](CHEATSHEET.md); every flag is in each skill's `SKILL.md`.
 
 <details>
 <summary>Config files and credential keys</summary>
@@ -55,7 +55,7 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | File | Created by `install.sh` | Used by | Holds |
 |---|---|---|---|
 | `credentials.json` | yes (mode 600) | the API skills | API tokens (keys below) |
-| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/triage`, `/firewatch`, `/aristarchus` | *Your* systems: repos, log search, alert patterns, test commands |
+| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/firelink`, `/triage`, `/firewatch`, `/aristarchus` | *Your* systems: repos, log search, alert patterns, test commands |
 | `voice.md` | no | `/humanize` | *Your* voice for GitHub text |
 | `work.json` | no | `/nicepr`, `/ludleth` | `{"reviewers": [...]}` for `--create`; `{"jira": {"board": <id>}}` for `/ludleth --pr` |
 
@@ -100,6 +100,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/duck`](skills/duck/SKILL.md) | A sarcastic rubber duck that asks until you see the bug | |
 | [`/ludleth`](skills/ludleth/SKILL.md) | A ticket to a tested change per repo, committed or opened as PRs on request | Jira, gh, `services.md`, `$WORKSPACE` |
 | [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review, merge conflict or broken check on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
+| [`/firelink`](skills/firelink/SKILL.md) | A batch of tickets or PRs run unattended in parallel lanes, gated by the shared test services each repo needs, resumable after a crash | gh, Jira, `services.md`, `$WORKSPACE` |
 | **Design** | | |
 | [`/gadfly`](skills/gadfly/SKILL.md) | Attacks a tech spec before it gets built | |
 | [`/forge`](skills/forge/SKILL.md) | Turns a PRD into a grounded spec draft | |
