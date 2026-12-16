@@ -84,12 +84,13 @@ assert "no org anywhere: an empty list and a reason, never a crash" "[]:1" "$(jq
 echo "=== cards.sh ==="
 export QUELANA_STATE="$T/state"
 C() { bash "$Q/cards.sh" "$@"; }
-card() { jq -nc --arg id "$1" '{id: $id, pr: "https://github.com/barn/roost/pull/7", question: "What does the perch do on a timeout?", options: ["a", "b", "c"], answer: "b", why: "it retries"}'; }
-C add "$(card owl-7)"
+card() { jq -nc --arg id "$1" '{id: $id, pr: "https://github.com/barn/roost/pull/7", question: "What doesn'"'"'t the perch do on a timeout?", options: ["a", "b", "c"], answer: "b", why: "it retries"}' > "$T/card.json"; echo "$T/card.json"; }
+C add --file "$(card owl-7)"
 assert "a missed card waits a week: not due tomorrow, due in 7 days" "0:1" \
     "$(C due --date "$(date -d tomorrow +%F 2>/dev/null || date -v+1d +%F)" | jq length):$(C due --date "$(date -d '+7 days' +%F 2>/dev/null || date -v+7d +%F)" | jq length)"
-C add "$(card owl-7 | jq -c '.question = "changed"')"
-assert "adding it again keeps the waiting card as it was" "What does the perch do on a timeout?" "$(jq -r '.["owl-7"].question' "$T/state/cards.json")"
+f=$(card owl-7); jq '.question = "changed"' "$f" > "$T/c2.json"; msg=$(C add --file "$T/c2.json")
+assert "adding it again keeps the waiting card as it was, and says so" "What doesn't the perch do on a timeout?:1" \
+    "$(jq -r '.["owl-7"].question' "$T/state/cards.json"):$(grep -c 'already waiting' <<<"$msg")"
 C answer owl-7 right --date 2025-07-12
 assert "right on the re-ask: box 2, back in a month" "2:2025-08-11" "$(jq -r '.["owl-7"] | "\(.box):\(.due)"' "$T/state/cards.json")"
 C answer owl-7 wrong --date 2025-08-11
@@ -97,16 +98,27 @@ assert "wrong on a re-ask: back to a week" "1:2025-08-18" "$(jq -r '.["owl-7"] |
 C answer owl-7 right --date 2025-08-18; C answer owl-7 right --date 2025-09-17
 assert "right a week and then a month later: retired, never asked again" "2025-09-17:0" \
     "$(jq -r '.["owl-7"].retired' "$T/state/cards.json"):$(C due --date 2030-01-01 | jq length)"
-for i in 1 2 3 4; do C add "$(card nest-$i)"; done
+C add --file "$(card owl-7)"
+assert "a new miss on a retired card brings it back for a week" "1" "$(jq -r '.["owl-7"].box' "$T/state/cards.json")"
+for i in 1 2 3 4; do C add --file "$(card nest-$i)"; done
 assert "due returns at most --max cards" "3" "$(C due --date 2030-01-01 --max 3 | jq length)"
-assert "a card needs an id and a question" "1" "$(C add '{"id": "x"}' >/dev/null 2>&1; echo $?)"
+echo '{"id": "x"}' > "$T/bad.json"
+assert "a card needs an id and a question" "1" "$(C add --file "$T/bad.json" >/dev/null 2>&1; echo $?)"
 C session 3 5 --date 2026-01-05; C session 5 5 --date 2025-12-29; C session 2 4 --date 2025-12-22
 s=$(C stats --date 2026-01-07)
 assert "three weeks in a row make a streak of 3" "3" "$(jq -r .weekly_streak <<<"$s")"
 assert "the best session is the highest score" "5/5 on 2025-12-29" "$(jq -r .best <<<"$s")"
 assert "a week with no session yet keeps the streak alive until it is over" "3" "$(C stats --date 2026-01-13 | jq -r .weekly_streak)"
 assert "a whole week missed ends it" "0" "$(C stats --date 2026-01-20 | jq -r .weekly_streak)"
-assert "retired and waiting cards are counted" "1:4" "$(jq -r '"\(.retired):\(.waiting)"' <<<"$s")"
+assert "waiting cards are counted" "5" "$(jq -r '.waiting' <<<"$s")"
+assert "the last session's date is its own field" "2026-01-05" "$(jq -r .last_date <<<"$s")"
+C session 1 1 --date 2026-01-06; C session 5 5 --date 2026-01-07
+s=$(C stats --date 2026-01-07)
+assert "a one-question session is no best, and the latest of a tied best is" "5/5 on 2026-01-07:true" "$(jq -r '"\(.best):\(.last_is_best)"' <<<"$s")"
+cp "$T/state/cards.json" "$T/cards.keep"; echo '{bad' > "$T/state/cards.json"
+out=$(C stats 2>&1); C session 2 3 >/dev/null 2>&1; rc=$?
+assert "a broken cards.json is named, and the session still logs" "1:0" "$(grep -c 'is not JSON' <<<"$out"):$rc"
+mv "$T/cards.keep" "$T/state/cards.json"
 
 echo ""
 echo "Results: $pass passed, $fail failed"
