@@ -9,7 +9,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Check my change before I commit | `/occam` |
 | Review someone's PR | `/aristarchus <PR-URL>` |
 | Write the PR description | `/nicepr` |
-| Write a bug ticket | `/niceticket <report, Sentry issue or logs>` |
+| Write a bug or proposal ticket | `/niceticket <report, Sentry issue, logs or facts>` |
 | Check the last answer | `/darkmoon` |
 | Settle one claim against the code | `/darkmoon --claims <claim>` |
 | Research something without bluffing | `/solaire <question>` |
@@ -185,7 +185,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 **`/niceticket`**
 
 ```text
-/niceticket <pasted report>               # draft a bug ticket from it
+/niceticket <pasted report>               # draft a ticket from it
 /niceticket <Sentry issue URL>            # from the issue, through /sentry
 /niceticket                               # from the conversation so far
 ```

@@ -91,7 +91,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/occam`](skills/occam/SKILL.md) | Fresh-context review of your uncommitted change | |
 | [`/aristarchus`](skills/aristarchus/SKILL.md) | Deep PR review, every finding verified by `/darkmoon` | gh, `$WORKSPACE` |
 | [`/nicepr`](skills/nicepr/SKILL.md) | PR title and description from the diff and ticket | gh |
-| [`/niceticket`](skills/niceticket/SKILL.md) | Short, well-formatted Jira bug ticket from the facts | |
+| [`/niceticket`](skills/niceticket/SKILL.md) | Short, well-formatted Jira ticket for a bug or a proposed change, from the facts | |
 | **Verify** | | |
 | [`/darkmoon`](skills/darkmoon/SKILL.md) | An independent skeptic checks claims against the code | |
 | [`/solaire`](skills/solaire/SKILL.md) | Grounding checks to run before a research answer | |
