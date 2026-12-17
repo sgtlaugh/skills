@@ -72,16 +72,14 @@ else echo "dev-status: no linked PRs"; fi
 Empty `APP` = no linked PRs **only if neither call printed `curl: (N)`** - a failed call also leaves `APP` empty, and that is `Can't-determine`, not "none". Verified on a Jira Cloud site with the GitHub for Jira app (instance type `oAuth-com.github.integration.production`); other integrations report a different key - the summary call discovers it. An empty answer is not proof either: one ticket with 6 merged PRs came back empty here, so also run `gh search prs '"PROJ-123"'` when completeness matters (both quote layers: unquoted, GitHub matches `PROJ` and `123` separately and returns other tickets' PRs).
 
 ### Create Ticket
+The description is Markdown converted by `md2adf.py` (see Formatting):
 ```bash
-curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" \
-  -d '{
-    "fields": {
-      "project": {"key": "PROJ"},
-      "summary": "Ticket title",
-      "issuetype": {"name": "Task"},
-      "description": {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Description here"}]}]}
-    }
-  }'
+B=$(mktemp)
+python3 ~/.claude/skills/jira/md2adf.py --base-url "$JIRA_URL" --projects PROJ > "$B" <<'EOF' || exit 1
+The description, in Markdown.
+EOF
+jq -n --slurpfile d "$B" '{fields: {project: {key: "PROJ"}, summary: "Ticket title", issuetype: {name: "Task"}, description: $d[0]}}' \
+| curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" -d @-
 ```
 
 ### Update Ticket
@@ -89,6 +87,7 @@ curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue" -H "Authorization
 curl -sS --fail-with-body -X PUT "$JIRA_URL/rest/api/3/issue/PROJ-123" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" \
   -d '{"fields": {"summary": "Updated title"}}'
 ```
+A new description is Markdown converted like Create's: `jq -n --slurpfile d "$B" '{fields: {description: $d[0]}}'`.
 A field holding several people (Code Reviewers, Collaborators: `editmeta` shows `"schema": {"type": "array", "items": "user"}` with an `add` operation) takes `{"update": {"<field id>": [{"add": {"accountId": "<id>"}}]}}`. A `fields` PUT replaces the whole list, so adding someone that way removes the people already there, which is WRONG.
 
 ### Assign Ticket
@@ -105,32 +104,24 @@ curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue/PROJ-123/transitio
   -d '{"transition": {"id": "TRANSITION_ID"}}'
 ```
 
-### Formatting (ADF)
-Descriptions and comments are Atlassian Document Format: a tree of nodes. **Markdown inside a `text` node renders literally** - ```` ``` ````, `**bold**` and `- item` show up as raw characters in Jira. Build the structure from nodes instead:
-```json
-{"type": "doc", "version": 1, "content": [
-  {"type": "paragraph", "content": [
-    {"type": "text", "text": "Root cause: ", "marks": [{"type": "strong"}]},
-    {"type": "text", "text": "the retry loop in "},
-    {"type": "text", "text": "worker.py", "marks": [{"type": "code"}]},
-    {"type": "text", "text": " (permalink)", "marks": [{"type": "link", "attrs": {"href": "https://github.com/acme/owl-api/blob/<sha>/worker.py#L42"}}]}
-  ]},
-  {"type": "bulletList", "content": [
-    {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "First point"}]}]},
-    {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Second point"}]}]}
-  ]},
-  {"type": "codeBlock", "attrs": {"language": "python"}, "content": [{"type": "text", "text": "for attempt in range(retries):\n    send()"}]}
-]}
+### Formatting (Markdown to ADF)
+Descriptions and comments are Atlassian Document Format (ADF), a JSON tree of nodes; Markdown sent as plain text shows up as raw `**` and `- ` characters. Write the body in Markdown and convert it with `md2adf.py`, never by hand-building ADF: hand-built bodies linked a ticket key in one ticket and left six unlinked in others.
+
+```bash
+python3 ~/.claude/skills/jira/md2adf.py --base-url "$JIRA_URL" --projects PROJ,OTHER < body.md > body.json
 ```
-- **Code** → `codeBlock` node (multi-line, keeps newlines) or the `code` mark (inline). Never a fenced block inside a paragraph.
-- **Lists** → `bulletList`/`orderedList` → `listItem` → `paragraph`. A `listItem` holding bare `text` is rejected.
-- **Build the body with `jq -n --arg`** (or a Python dict) so quotes and newlines in code are escaped - hand-built JSON strings break on the first `"` in a snippet.
+- `--projects`: the ticket's own project, plus every other project whose keys the body names. A key of a listed project (`PROJ-123`) becomes a link to the ticket; keys of other projects, and look-alikes such as `UTF-8`, stay text.
+- It relabels a GitHub PR or issue link whose text is only its number (`[#812](...)`, `[repo #812](...)`) as `repo#812`, and a `file.py:31` link to lines 31-36 as `file.py:31-36`.
+- Beyond plain Markdown (headings, lists, `code`, fenced code with a language, links, **bold**, tables, `>` quotes, `---`):
+  - `@[Ada Owl](<accountId>)`: a mention that notifies Ada (see Mentions)
+  - `<https://...>`: a smart link; Jira shows the page's title, and a ticket's status
+  - `:::info Optional title` ... `:::`: a panel; also `note`, `warning`, `success`, `error`
+  - `:::expand Title` ... `:::`: a collapsed section, top level only
+- **Warnings on stderr** name what it can't fix: a bare `#812`, a date with no year, an `@Name` that notifies nobody. Run it on the draft before the preview, and fix every warning or say in the preview why it stays.
+- A body it built is valid ADF; build the request around it with `jq --slurpfile`, so quotes and newlines in code survive.
 
 ### Mentions
-A name typed as text (`@Ada Owl`) notifies nobody. A real mention is a `mention` node carrying the person's account ID, placed in a paragraph's `content` like a `text` node:
-```json
-{"type": "mention", "attrs": {"id": "ACCOUNT_ID", "text": "@Ada Owl"}}
-```
+A name typed as text (`@Ada Owl`) notifies nobody. A real mention carries the person's account ID: write `@[Ada Owl](ACCOUNT_ID)` in the Markdown, and `md2adf.py` makes it a `mention` node.
 Find the ID among the ticket's own people first - they are who a comment usually tags:
 ```bash
 curl -sS --fail-with-body "$JIRA_URL/rest/api/3/issue/PROJ-123?fields=reporter,assignee,comment" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" \
@@ -139,10 +130,14 @@ curl -sS --fail-with-body "$JIRA_URL/rest/api/3/issue/PROJ-123?fields=reporter,a
 Someone not on the ticket: `curl -sS --fail-with-body "$JIRA_URL/rest/api/3/user/search?query=<name>" ... | jq -r '.[] | "\(.displayName)\t\(.accountId)"'`. Use an ID only when exactly one person's display name matches the name you were given; none or several -> ask which person, since a wrong ID notifies a stranger. The preview shows each mention as `@Name` and lists who will be notified.
 
 ### Add Comment
-Uses the same ADF format (see Formatting above), with Mentions for every person the comment tags.
+Markdown converted by `md2adf.py` (see Formatting), with Mentions for every person the comment tags.
 ```bash
-curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue/PROJ-123/comment" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" \
-  -d '{"body": {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Comment text"}]}]}}'
+B=$(mktemp)
+python3 ~/.claude/skills/jira/md2adf.py --base-url "$JIRA_URL" --projects PROJ > "$B" <<'EOF' || exit 1
+The comment, in Markdown.
+EOF
+jq -n --slurpfile d "$B" '{body: $d[0]}' \
+| curl -sS --fail-with-body -X POST "$JIRA_URL/rest/api/3/issue/PROJ-123/comment" -H "Authorization: Basic $JIRA_B64" -H "Content-Type: application/json" -d @-
 ```
 
 ### List Projects
