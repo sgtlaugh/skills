@@ -1,12 +1,12 @@
 ---
 name: niceticket
-description: Write a short, well-formatted Jira bug ticket - a Title Case title and a body that says what breaks, for whom and how often, with only the sections the facts support (steps, expected vs actual, cause, fix, acceptance criteria), code links as permalinks. From a bug report, a Sentry issue, logs or an investigation's facts. Drafts only; /jira creates it.
+description: Write a short, well-formatted Jira ticket for a bug or a proposed change - a Title Case title and a body that says what breaks, for whom and how often, with only the sections the facts support (steps, expected vs actual, cause, fix or proposal, open questions, acceptance criteria), code links as permalinks. From a bug report, a Sentry issue, logs or an investigation's facts. Drafts only; /jira creates it.
 allowed-tools: Read, Grep, Glob, Skill, Bash(git log:*), Bash(git rev-parse:*), Bash(git branch -r --contains:*), Bash(gh api:*)
 ---
 
 # /niceticket - Write a Jira Ticket
 
-Turn what is known about a bug into a ticket a teammate, a PM or QA can act on in a minute. The counterpart of `/nicepr`: that one describes a change, this one describes a problem.
+Turn what is known about a bug, or a change worth making, into a ticket a teammate, a PM or QA can act on in a minute. The counterpart of `/nicepr`: that one describes a change, this one describes a problem.
 
 ## Usage
 
@@ -47,10 +47,17 @@ Short by default: a reader should get the problem from the first two lines. Ever
 | `### Steps to reproduce` | You know the steps; numbered |
 | `### Expected vs actual` | The right behaviour isn't obvious from the summary |
 | `### Cause` | The cause is known: one to three bullets, each pointing at the code |
-| `### Fix` | A fix exists or is clear: what it changes, and its PR |
+| `### Fix` | A fix exists or is clear: what it changes, its PR, and why the change is safe when that isn't obvious |
+| `### Proposal` | Instead of Fix, when the change still needs agreement: what to build, one step per bullet |
+| `### Open questions` | The ticket needs a decision: numbered, each one answerable |
 | `### Acceptance criteria` | There is something to check once it's fixed (the request returns 404; no new events after the deploy) |
 
 A section with nothing real to say is left out; a heading over filler is WRONG.
+
+Layout beyond headings and bullets, each only when its condition holds:
+- When the facts call it a security issue, the title starts with `[SEC]` and the summary goes in a `:::warning` panel (the line `:::warning`, the summary, then `:::`). Without that, no `[SEC]` and no panel.
+- Three or more numbers that compare (per org, before and after) go in a table, not a sentence.
+- Background that slows the reader (log counts, history, sizing math) goes in one `:::expand Evidence` block at the end; a fact a decision rests on stays in view.
 
 ### Writing rules
 
@@ -58,12 +65,17 @@ A section with nothing real to say is left out; a heading over filler is WRONG.
 - One fact per bullet. No parenthetical asides, no em dashes, no bold inside sentences.
 - No private data: no customer, org, user or content ids, emails, request ids or customer names - describe them ("an invoice from another team"). A truncated id is still an id.
 - Facts only from the sources. A guess is said as one ("likely", with what would confirm it), or left out.
+- UI labels, settings, values and paths go in backticks: `apply to all assets`, not "apply to all assets".
+- Dates carry the year: Dec 9, 2026, never 12/09.
+- The description names and asks no one: it outlives the answer. A question for a person goes in a separate comment draft under the body, tagging them as `@[Name](<accountId>)`.
 
 ### Links and code
 
 - Code links are permalinks pinned to a commit SHA that exists on the remote: `https://github.com/<org>/<repo>/blob/<sha>/<path>#L<line>`. A link to a branch name drifts and is WRONG.
 - Link text is short and plain: `[content.ts:367](<permalink>)`, the file name and line. Never code formatting inside link text, never a bare URL in a sentence.
-- Sentry issues, PRs, log queries and other tickets are links too: `[BILLING-API-4HF](<url>)`, `[#812](<url>)`.
+- Sentry issues, PRs and log queries are links too: `[BILLING-API-4HF](<url>)`; a PR or issue is labelled with its repo, `[billing-api#812](<url>)`.
+- A Jira ticket key stays bare (OWL-123): `/jira` links it when it creates the ticket.
+- A link to a line range is labelled with the range: `[invoices.ts:367-372](<permalink>#L367-L372)`.
 - Code only when it says what words can't (the failing request, the exact error): a fenced block with a common language name (`bash`, `python`, `javascript`, `json`, `sql`, `yaml`), at most ten lines; Jira's code macro knows only its own list. Identifiers in a sentence go in backticks.
 
 ## Step 4 - Self-check, then show it
@@ -71,14 +83,17 @@ A section with nothing real to say is left out; a heading over filler is WRONG.
 Before showing the draft, re-read it against this list and fix every miss:
 
 1. The title is Title Case, under 80 characters, a symptom.
-2. The first lines say what breaks, for whom and how often, with a link to the source.
+2. The first paragraph is at most two sentences: what breaks, for whom and how often, with a link to the source.
 3. Every section present has something real; none is filler.
-4. Every code link is a permalink at a commit SHA; link text is `file:line` with no backticks; no bare URLs.
+4. Every code link is a permalink at a commit SHA; link text is `file:line` or `file:start-end` with no backticks; a PR reads `repo#N`; no bare URLs.
 5. Every number has a source; no private ids or names.
 6. Code, if any, is fenced with a language and ten lines or fewer.
 7. No sentence over about 20 words, no "Let's", no em dash.
+8. No quoted UI label or value; every date has its year.
+9. No person is named, tagged or asked in the description; their questions are in the comment draft.
+10. Each open question is in Open questions, not in Fix or Proposal.
 
-Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own). Ask whether to change anything. `/jira` creates it once you say so; it converts the Markdown for Jira. A caller whose invocation is already your word to create (`/ludleth --tickets`) gets the draft back with no question.
+Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own), then the comment draft if there is one. Ask whether to change anything. `/jira` creates it once you say so, converting the Markdown for Jira, then posts the comment. A caller whose invocation is already your word to create (`/ludleth --tickets`) gets the draft back with no question.
 
 ## Example
 
@@ -95,7 +110,7 @@ Opening an invoice's history while switched to a different team returns a 500 an
 - The ledger service answers 400, and [ledger.ts:185](https://github.com/acme/billing-api/blob/3f9c2d17a8e4b6015c2e9d4f7a1b0c8e5d6f2a91/src/services/ledger.ts#L185) passes it on as a 500.
 
 ### Fix
-- [#812](https://github.com/acme/billing-api/pull/812) turns a 400 or 404 from those lookups into a 404.
+- [billing-api#812](https://github.com/acme/billing-api/pull/812) turns a 400 or 404 from those lookups into a 404.
 
 ### Acceptance criteria
 - Asking for another team's invoice returns 404.
