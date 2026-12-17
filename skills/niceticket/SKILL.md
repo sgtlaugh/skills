@@ -93,7 +93,7 @@ Before showing the draft, re-read it against this list and fix every miss:
 9. No person is named, tagged or asked in the description; their questions are in the comment draft.
 10. Each open question is in Open questions, not in Fix or Proposal.
 
-Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own), then the comment draft if there is one. Ask whether to change anything. `/jira` creates it once you say so, converting the Markdown for Jira, then posts the comment. A caller whose invocation is already your word to create (`/ludleth --tickets`) gets the draft back with no question.
+Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own), then the comment draft if there is one. End with one question, whether to change anything; mention a gap only when the user must act on it, in one sentence. `/jira` creates it once you say so, converting the Markdown for Jira, then posts the comment. A caller whose invocation is already your word to create (`/ludleth --tickets`) gets the draft back with no question.
 
 ## Example
 
