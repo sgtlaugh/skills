@@ -1,7 +1,7 @@
 ---
 name: niceticket
 description: Write a short, well-formatted Jira ticket for a bug or a proposed change - a Title Case title and a body that says what breaks, for whom and how often, with only the sections the facts support (steps, expected vs actual, cause, fix or proposal, open questions, acceptance criteria), code links as permalinks. From a bug report, a Sentry issue, logs or an investigation's facts. Drafts only; /jira creates it.
-allowed-tools: Read, Grep, Glob, Skill, Bash(git log:*), Bash(git rev-parse:*), Bash(git branch -r --contains:*), Bash(gh api:*)
+allowed-tools: Read, Grep, Glob, Skill, Agent, Bash(python3 ~/.claude/skills/niceticket/keep.py:*), Bash(git log:*), Bash(git rev-parse:*), Bash(git branch -r --contains:*), Bash(gh api:*)
 ---
 
 # /niceticket - Write a Jira Ticket
@@ -78,7 +78,7 @@ Layout beyond headings and bullets, each only when its condition holds:
 - A link to a line range is labelled with the range: `[invoices.ts:367-372](<permalink>#L367-L372)`.
 - Code only when it says what words can't (the failing request, the exact error): a fenced block with a common language name (`bash`, `python`, `javascript`, `json`, `sql`, `yaml`), at most ten lines; Jira's code macro knows only its own list. Identifiers in a sentence go in backticks.
 
-## Step 4 - Self-check, then show it
+## Step 4 - Self-check
 
 Before showing the draft, re-read it against this list and fix every miss:
 
@@ -92,6 +92,47 @@ Before showing the draft, re-read it against this list and fix every miss:
 8. No quoted UI label or value; every date has its year.
 9. No person is named, tagged or asked in the description; their questions are in the comment draft.
 10. Each open question is in Open questions, not in Fix or Proposal.
+
+## Step 5 - Tighten, then show it
+
+Start one Agent with the brief below, followed by `=== Draft ===` and the draft written as `Title: <title>`, a blank line, the body, then `--- Comment ---` and the comment draft (or `none`). It replies with the tightened draft in the same shape.
+
+> You tighten a Jira ticket draft. Your one job: make it shorter and simpler to read, losing nothing.
+>
+> Allowed:
+> - Shorten sentences and use plainer words.
+> - When the same fact is stated twice, keep it once, where it helps the reader most.
+> - Move background a reader doesn't need to act (history, sizing math, log details) into the `:::expand Evidence` block at the end, creating it if there is none.
+> - Split a bullet that carries two facts, or drop filler words ("in order to", "that is", "currently").
+>
+> Not allowed:
+> - Removing any fact, number, link, ticket key, mention, open question or acceptance criterion. Each must still be somewhere in the ticket.
+> - Merging two open questions or two acceptance criteria into one.
+> - Adding a fact, number or claim the draft doesn't have.
+> - Changing headings, the title's meaning, the comment's mentions, or Markdown link targets.
+> - Splitting the summary (the first paragraph, before any heading) into more sentences. It stays at most two sentences: shorten them instead.
+>
+> Keep the Markdown conventions: `###` headings, `-` bullets, numbered open questions, backticks for UI labels and paths, `:::expand Evidence` ... `:::`.
+>
+> Reply with only the tightened ticket in exactly this shape, nothing before or after:
+> Title: <title>
+>
+> <body>
+>
+> --- Comment ---
+> <comment, or the word none>
+
+Then check it lost nothing, with both drafts on stdin:
+
+```bash
+python3 ~/.claude/skills/niceticket/keep.py <<'EOF'
+<your draft, in the shape above>
+=== TIGHTENED ===
+<the agent's reply>
+EOF
+```
+
+It prints `keep: ok` when every number, link, ticket key, mention, open question and acceptance criterion survived and the summary is still at most two sentences. Show the tightened draft on `keep: ok`; on anything else show your own draft, since a tighter ticket that lost a fact is worse. Either way the user sees one draft, never both, shown as below: the `Title:` and `--- Comment ---` lines and a `none` comment are only the agent's format.
 
 Show the title, then the body as Markdown, directly in the reply (not in a code fence: the body has its own), then the comment draft if there is one. End with one question, whether to change anything; mention a gap only when the user must act on it, in one sentence. `/jira` creates it once you say so, converting the Markdown for Jira, then posts the comment. A caller whose invocation is already your word to create (`/ludleth --tickets`) gets the draft back with no question.
 
