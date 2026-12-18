@@ -271,7 +271,7 @@ The PR body is NOT done until:
 9. Title under 70 chars, Title Case, `<TICKET-ID>: ` prefix when the branch has one
 10. The reply shows the title, the full body as direct text, and the BODY_FILE path
 11. UI text, messages, values, error names, routes and sizes in backticks, never in quotes; every ticket key in the body is a link (`[PROJ-123](<JIRA_URL>/browse/PROJ-123)`)
-12. When callers or users will see different behavior, a `> [!IMPORTANT]` callout says who and how often, from the ticket or logs, never a guess; a behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
+12. A `> [!IMPORTANT]` callout only when an existing caller must change something or will start getting an error: it says who and how often, from the ticket or logs, never a guess. Any other behavior change is a Changes bullet. At most one callout per body. A behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
 
 ## Step 2b - Humanize (only with --humanize)
 
