@@ -45,6 +45,8 @@ assert "splitting an acceptance criterion in two passes" "rc=0" "$(check "$(edit
 assert "Evidence bullets are not counted as acceptance criteria" "rc=0" "$(check "$(edit '- About 750k letters wait in the barn.' $'- About 750k letters wait in the barn.\n- The barn is shared.')" | tail -1)"
 assert "list numbers are not facts: renumbering questions passes" "rc=0" "$(check "$(edit $'1. Is this worth building?\n2. What pace is safe?' $'1. What pace is safe?\n2. Is this worth building?')" | tail -1)"
 assert "a summary split into three sentences fails" "1" "$(check "$(edit 'so large roosts lose post.' 'Large roosts lose post. That hurts.')" | grep -c 'summary over 2 sentences')"
+assert "a summary inside a panel is still checked" "1" \
+    "$(check "$(edit 'Owl mail stops' $':::info\nOwl mail stops' | python3 -c 'import sys; s=sys.stdin.read(); print(s.replace("40 roosts.", "40 roosts. That hurts.\n:::", 1))')" | grep -c 'summary over 2 sentences')"
 assert "input without the marker line exits 2" "2" "$(printf 'one draft only\n' | python3 "$K" 2>/dev/null; echo $?)"
 
 echo "  --- $pass passed, $fail failed ---"

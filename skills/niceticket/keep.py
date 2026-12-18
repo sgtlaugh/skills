@@ -55,8 +55,8 @@ def summary_sentences(md):
     md = md.lstrip()
     body = md.split("\n", 1)[1] if md.startswith("Title:") else md
     for para in re.split(r"\n\s*\n", body):
-        para = para.strip()
-        if para and not para.startswith((":::", "#")):
+        para = "\n".join(l for l in para.splitlines() if not l.startswith(":::")).strip()
+        if para and not para.startswith("#"):
             return len([s for s in SENTENCE.split(para) if s.strip()])
     return 0
 
