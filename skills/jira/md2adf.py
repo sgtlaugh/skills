@@ -145,7 +145,13 @@ class Converter:
         if kind in PANELS:
             if title:
                 inner.insert(0, self.paragraph([f"**{title}**"]))
-            out.append({"type": "panel", "attrs": {"panelType": kind}, "content": inner})
+            # Jira answers 400 INVALID_INPUT to a table, quote or panel inside a panel (tested Dec 2026)
+            moved = [n for n in inner if n["type"] in ("table", "blockquote", "panel")]
+            kept = [n for n in inner if n not in moved] or [self.para("")]
+            if moved:
+                self.warn(f":::{kind} at line {offset + i + 1} cannot hold a table, quote or panel; moved them after it")
+            out.append({"type": "panel", "attrs": {"panelType": kind}, "content": kept})
+            out.extend(moved)
         elif kind == "expand" and top:
             out.append({"type": "expand", "attrs": {"title": title}, "content": inner})
         else:

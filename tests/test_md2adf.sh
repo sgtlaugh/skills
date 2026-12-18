@@ -102,6 +102,24 @@ assert "a nested expand is dropped with a warning and its text kept" "1:Text" \
 assert "an unclosed container is reported and runs to the end" "1:panel" \
     "$(grep -c ':::info at line 8 has no closing' "$T/err"):$(jq -r '.content[-1].type' "$T/out.json")"
 
+conv <<'EOF'
+:::note Barn rules
+Owls sort mail here.
+
+```python
+sort(mail)
+```
+
+| Owl | Letters |
+|---|---|
+| Hedwig | 12 |
+
+> Quoted owl.
+:::
+EOF
+assert "a panel keeps text and code, and a table or quote moves out after it, with a warning" "panel:paragraph paragraph codeBlock|table|blockquote|1" \
+    "$(jq -r '[(.content[0] | "\(.type):\([.content[].type] | join(" "))"), (.content[1:][] | .type)] | join("|")' "$T/out.json")|$(grep -c 'cannot hold a table, quote or panel' "$T/err")"
+
 python3 "$M" < <(printf 'See OWL-5.\n') > "$T/out.json" 2>/dev/null
 assert "with no --base-url, ticket keys stay plain text" "See OWL-5." "$(jq -r '.content[0].content[0].text' "$T/out.json")"
 printf '' | python3 "$M" > "$T/out.json"
