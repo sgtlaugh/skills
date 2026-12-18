@@ -103,6 +103,24 @@ assert "an unclosed container is reported and runs to the end" "1:panel" \
     "$(grep -c ':::info at line 8 has no closing' "$T/err"):$(jq -r '.content[-1].type' "$T/out.json")"
 
 conv <<'EOF'
+### Acceptance criteria
+- [ ] Every owl in OWL-120 gets mail.
+- [x] A restarted delivery
+  resumes where it stopped.
+
+- [ ] mixed with
+- a plain bullet
+EOF
+assert "a list of checkboxes becomes a taskList of TODO and DONE items" "taskList:TODO,DONE" \
+    "$(jq -r '.content[1] | "\(.type):\([.content[].attrs.state] | join(","))"' "$T/out.json")"
+assert "every task list and item has a localId, unique in the doc" "3:3" \
+    "$(jq '[.. | objects | select(.type? == "taskList" or .type? == "taskItem") | .attrs.localId] | length' "$T/out.json"):$(jq '[.. | objects | select(.type? == "taskList" or .type? == "taskItem") | .attrs.localId] | unique | length' "$T/out.json")"
+assert "a checkbox holds inline text, links included, and joins its wrapped lines" "text:https://owlpost.atlassian.net/browse/OWL-120:A restarted delivery resumes where it stopped." \
+    "$(jq -r '.content[1].content | "\(.[0].content[0].type):\(.[0].content[1].marks[0].attrs.href):\(.[1].content[0].text)"' "$T/out.json")"
+assert "a list mixing checkboxes and plain bullets stays a bullet list" "bulletList:[ ] mixed with" \
+    "$(jq -r '.content[2] | "\(.type):\(.content[0].content[0].content[0].text)"' "$T/out.json")"
+
+conv <<'EOF'
 :::note Barn rules
 Owls sort mail here.
 

@@ -10,6 +10,7 @@ Beyond plain Markdown:
   :::info ... :::            a panel: info, note, warning, success or error
   :::expand Title ... :::    a collapsed section, top level only
   | a | b |                  a table; the first row is the header
+  - [ ] item / - [x] item    a checkbox, open or ticked
 
 A GitHub PR or issue link whose text is only its number (#812, repo #812) is labelled repo#812,
 and a file:line link to a line range is labelled file:start-end.
@@ -27,6 +28,7 @@ RANGE_HREF = re.compile(r"#L(\d+)-L(\d+)$")
 LINE_TEXT = re.compile(r"^(.+):(\d+)$")
 
 LIST_ITEM = re.compile(r"^( *)([-*+]|\d+[.)])\s+(.*)$")
+TASK = re.compile(r"^\[([ xX])\]\s+(.*)$")
 FENCE = re.compile(r"^ *(`{3,}|~{3,})\s*([\w+#.-]*)\s*$")
 CONTAINER = re.compile(r"^:::\s*(\w+)\s*(.*?)\s*$")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -52,6 +54,7 @@ class Converter:
         self.base_url = (base_url or "").rstrip("/")
         self.key = re.compile(r"\b(?:%s)-\d+\b" % "|".join(map(re.escape, projects))) if projects and base_url else None
         self.warnings = []
+        self.ids = 0
 
     def warn(self, msg):
         if msg not in self.warnings:
@@ -184,7 +187,7 @@ class Converter:
     def list_block(self, lines, i, out, offset):
         first = LIST_ITEM.match(lines[i])
         indent, ordered = len(first.group(1)), first.group(2)[0].isdigit()
-        items, j = [], i
+        items, tasks, j = [], [], i
         while j < len(lines):
             m = LIST_ITEM.match(lines[j])
             if not m or len(m.group(1)) != indent or m.group(2)[0].isdigit() != ordered:
@@ -210,11 +213,30 @@ class Converter:
                     break
                 j += 1
             items.append({"type": "listItem", "content": self.blocks(body, False, offset + start) or [self.para("")]})
+            tasks.append((TASK.match(body[0]), body[1:], offset + start))
+        if not ordered and all(t[0] for t in tasks):
+            out.append(self.task_list(tasks))
+            return j
         node = {"type": "orderedList" if ordered else "bulletList", "content": items}
         if ordered and int(re.match(r"\d+", first.group(2)).group()) != 1:
             node["attrs"] = {"order": int(re.match(r"\d+", first.group(2)).group())}
         out.append(node)
         return j
+
+    def task_list(self, tasks):
+        """Jira rejects a taskList or taskItem without a localId unique in the document."""
+        items = []
+        for m, rest, line in tasks:
+            if any(self.starts_block(rest, k) for k in range(len(rest)) if rest[k].strip()):
+                self.warn(f"checkbox at line {line + 1} holds a list or block, kept as text: a checkbox holds one line")
+            text = " ".join(l.strip() for l in [m.group(2)] + rest if l.strip())
+            items.append({"type": "taskItem", "attrs": {"localId": self.next_id(), "state": "DONE" if m.group(1) in "xX" else "TODO"},
+                          "content": self.inline(text)})
+        return {"type": "taskList", "attrs": {"localId": self.next_id()}, "content": items}
+
+    def next_id(self):
+        self.ids += 1
+        return f"md2adf-{self.ids}"
 
     def paragraph(self, lines):
         nodes = []
