@@ -38,7 +38,7 @@ Title Case, under 80 characters, the symptom as a reader meets it, no ticket key
 
 Short by default: a reader should get the problem from the first two lines. Every line earns its place.
 
-**Always: the summary, first, with no heading.** One or two sentences: what breaks, for whom, how often, with the Sentry issue or log query linked.
+**Always: the summary, first, with no heading, in a `:::info` panel that opens with `**Summary:**`** (the line `:::info`, then `**Summary:** ` and the summary, then `:::`). One or two sentences: what breaks, for whom, how often, with the Sentry issue or log query linked.
 
 **Then only the sections the facts support**, each a `###` heading with at most three short bullets, in this order:
 
@@ -50,12 +50,12 @@ Short by default: a reader should get the problem from the first two lines. Ever
 | `### Fix` | A fix exists or is clear: what it changes, its PR, and why the change is safe when that isn't obvious |
 | `### Proposal` | Instead of Fix, when the change still needs agreement: what to build, one step per bullet |
 | `### Open questions` | The ticket needs a decision: numbered, each one answerable |
-| `### Acceptance criteria` | There is something to check once it's fixed (the request returns 404; no new events after the deploy) |
+| `### Acceptance criteria` | There is something to check once it's fixed (the request returns 404; no new events after the deploy); each a `- [ ]` checkbox |
 
 A section with nothing real to say is left out; a heading over filler is WRONG.
 
 Layout beyond headings and bullets, each only when its condition holds:
-- When the facts call it a security issue, the title starts with `[SEC]` and the summary goes in a `:::warning` panel (the line `:::warning`, the summary, then `:::`). Without that, no `[SEC]` and no panel.
+- When the facts call it a security issue, the title starts with `[SEC]` and the summary panel is `:::warning` instead of `:::info`. Without that, no `[SEC]` and no warning panel.
 - Three or more numbers that compare (per org, before and after) go in a table, not a sentence.
 - Background that slows the reader (log counts, history, sizing math) goes in one `:::expand Evidence` block at the end; a fact a decision rests on stays in view.
 
@@ -112,7 +112,7 @@ Start one Agent with the brief below, followed by `=== Draft ===` and the draft 
 > - Changing headings, the title's meaning, the comment's mentions, or Markdown link targets.
 > - Splitting the summary (the first paragraph, before any heading) into more sentences. It stays at most two sentences: shorten them instead.
 >
-> Keep the Markdown conventions: `###` headings, `-` bullets, numbered open questions, backticks for UI labels and paths, `:::expand Evidence` ... `:::`.
+> Keep the Markdown conventions: `###` headings, `-` bullets, numbered open questions, backticks for UI labels and paths, `:::info` or `:::warning` summary panel, `- [ ]` acceptance criteria, `:::expand Evidence` ... `:::`.
 >
 > Reply with only the tightened ticket in exactly this shape, nothing before or after:
 > Title: <title>
@@ -140,7 +140,9 @@ Show the title, then the body as Markdown, directly in the reply (not in a code 
 
 Title: `Invoice History Returns 500 for Another Team's Invoice`
 
-Opening an invoice's history while switched to a different team returns a 500 and pages the on-call: [BILLING-API-4HF](https://sentry.io/organizations/acme/issues/4021/), 54 events in a year.
+:::info
+**Summary:** Opening an invoice's history while switched to a different team returns a 500 and pages the on-call: [BILLING-API-4HF](https://sentry.io/organizations/acme/issues/4021/), 54 events in a year.
+:::
 
 ### Expected vs actual
 - Expected: 404, the invoice isn't in your current team.
@@ -154,5 +156,5 @@ Opening an invoice's history while switched to a different team returns a 500 an
 - [billing-api#812](https://github.com/acme/billing-api/pull/812) turns a 400 or 404 from those lookups into a 404.
 
 ### Acceptance criteria
-- Asking for another team's invoice returns 404.
-- No new BILLING-API-4HF events after the deploy.
+- [ ] Asking for another team's invoice returns 404.
+- [ ] No new BILLING-API-4HF events after the deploy.
