@@ -23,6 +23,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Pick between designs | `/dialectic <question>` |
 | Handle an alert that just fired | `/firewatch <alert>` |
 | Root-cause a bug ticket, or answer a question ticket | `/triage <TICKET-ID>` |
+| Is this CI failure flaky or my PR's fault? | `/firewatch <Actions run or Jenkins build URL>` |
 | Check whether a deploy fixed a Sentry issue | `/sentry fixed <issue> <release>` |
 | Fix a Sentry issue, test first | `/sentry-fix <issue>` |
 | Read, create or comment on a Jira ticket | `/jira PROJ-123` |
@@ -166,6 +167,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /firewatch <alert text>                   # rates severity, then digs through logs and APM
 /firewatch Opsgenie alert #<tinyId>       # an Opsgenie alert, by its tiny ID
 /firewatch check all services             # breadth scan from your catalog's queries
+/firewatch <CI run URL>                   # GitHub Actions or Jenkins: flaky, the PR's fault, or a broken base
 ```
 
 **`/sentry`**

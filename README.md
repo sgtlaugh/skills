@@ -106,7 +106,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/forge`](skills/forge/SKILL.md) | Turns a PRD into a grounded spec draft | |
 | [`/dialectic`](skills/dialectic/SKILL.md) | Argues each option, then names the trade-off | |
 | **Production** | | |
-| [`/firewatch`](skills/firewatch/SKILL.md) | Investigates a production alert, severity first | alert keys, `services.md` |
+| [`/firewatch`](skills/firewatch/SKILL.md) | Investigates a production alert, severity first; says whether a CI failure is flaky or the PR's fault | alert keys, `services.md`, `gh` |
 | [`/sentry`](skills/sentry/SKILL.md) | Deep-dives a Sentry issue at the deployed release | Sentry, `services.md` |
 | [`/sentry-fix`](skills/sentry-fix/SKILL.md) | A Sentry issue to a tested fix on a branch | Sentry, gh, `services.md`, `$WORKSPACE` |
 | [`/triage`](skills/triage/SKILL.md) | A ticket to a proven root cause or an answer | Jira, Sentry, gh, `services.md`, `$WORKSPACE` |
