@@ -130,5 +130,10 @@ check "a linked ticket, UTF-8 and SHA-256 pass" 0 "" 'Same as [OWL-512](https://
 check "a bare status code is left alone" 0 "" 'The route now returns 403 for a caller outside the org.'
 check "per-comment numbering in JSON" 1 "comment 2: em dash" "[{\"body\":\"fine\"},{\"body\":\"hoot ${EM} hoot\"}]"
 
+check "one-letter arithmetic outside backticks" 1 'expression "N-1"' "Each run removes N-1 copies of the perch."
+check "a comparison outside backticks" 1 'expression "N ≥ 2"' "When N ≥ 2 owls land, both runs trim."
+check "an ASCII comparison outside backticks" 1 'expression "count >= 3"' "It only retries while count >= 3."
+check "expressions in backticks are fine" 0 "" 'Each run removes `N-1` copies once `N ≥ 2`.'
+check "a hyphenated word or a range is not an expression" 0 "" "The follow-up covers the 2-3 owls left."
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]

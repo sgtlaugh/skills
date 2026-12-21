@@ -151,6 +151,8 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
     push @v, "error name \"$1\" outside backticks" while $text =~ /(?<![\w.`])([A-Z][a-z]+[A-Za-z]*(?:Error|Exception))\b/g;
     push @v, "HTTP route \"$1\" outside backticks" if $text =~ /\b((?:GET|POST|PUT|PATCH|DELETE|HEAD)\s+\/[^\s;,)]*[^\s;,.)])/;
     push @v, "size \"$1\" outside backticks" if $text =~ /(?<![\w.])(\d+(?:\.\d+)?\s?(?:Ki|Mi|Gi|Ti)B?)\b/;
+    # Arithmetic on a one-letter variable (N-1) and a comparison (N \x{2265} 2, count >= 3) are code
+    push @v, "expression \"$1\" outside backticks" while $text =~ /(?<![\w`])([A-Za-z]\s?[-+*\/]\s?\d+|\w+\s?(?:\x{2265}|\x{2264}|\x{2260}|>=|<=|==|!=)\s?\w+)(?![\w`])/g;
     # A ticket key is clickable only as a link; UTF-8 and SHA-256 are not tickets
     (my $keys = $text) =~ s/\[[^\]\n]*\]//g;
     while ($keys =~ /(?<![\w\/-])([A-Z][A-Z0-9]+-\d+)\b/g) {
