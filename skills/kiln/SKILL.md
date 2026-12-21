@@ -7,7 +7,7 @@ description: >
   premature-completion steps, frontmatter drift. Produces prioritized action
   items. Read-only; does NOT run the skill. Use after writing/editing a skill,
   or before adopting someone else's.
-allowed-tools: Read, Grep, Glob, Bash(grep:*), Bash(ls:*)
+allowed-tools: Read, Grep, Glob, Bash(grep:*), Bash(ls:*), Bash(python3 ~/.claude/skills/kiln/check-refs.py:*)
 argument-hint: "<skill name or path> [--fire], e.g. 'occam' or 'occam --fire'"
 ---
 
@@ -45,7 +45,9 @@ For each surviving hit: does it give the model a **fixed outcome**, or just nudg
 ```
 grep -niE "above|below|step [0-9]|section" "<resolved SKILL.md>"
 grep -nE "[Ss]ee (the )?[A-Z]" "<resolved SKILL.md>"   # case-sensitive: a capitalized name like "see Step 3", not "see the code"
+python3 ~/.claude/skills/kiln/check-refs.py "<resolved SKILL.md>" <its referenced .md files>
 ```
+- Every `FAIL` line the script prints is a **must-fix stale ref**: a `~/.claude/skills/...` file that no longer exists, a flag passed to a skill script that the script never parses, or a `/<skill> --flag` the named skill never documents. It checks against the installed skills, so a skill outside `~/.claude/skills` gets `--root <its skills dir>`.
 - Each directional ref ("above"/"below"/"Step N"/"see X") must resolve to a section that still exists *in that direction*. Flag stale ones (common after a restructure - e.g. "Step 7" when sections were renamed).
 - Cross-read the `MUST`/`ALWAYS`/`NEVER` rules for mutual conflict (real example: *"MUST use the excludes block"* vs *"overview uses an include-list"*). **Fix:** repoint refs to named sections; reconcile conflicts by scoping one or stating precedence.
 
@@ -77,7 +79,7 @@ If a claim and a grant capable of breaking it coexist → **must-fix contradicti
 ## kiln - <skill> (<N findings>)
 Scope: structure only - a clean pass != correct output (run it to verify behavior).
 
-Checks: A <n hits, m discarded> | B contract <yes|no> | C <n refs, m stale> | D | E | F claim-vs-grant: <claim> vs <grants> -> ok|contradiction
+Checks: A <n hits, m discarded> | B contract <yes|no> | C <n refs, m stale; check-refs: OK | n FAIL> | D | E | F claim-vs-grant: <claim> vs <grants> -> ok|contradiction
 
 Must-fix:
 - [Binding|Contract|Contradiction] `line` "<quoted text>" - <issue> -> <concrete fix>. <high|med confidence>
