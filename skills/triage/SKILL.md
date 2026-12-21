@@ -1,7 +1,7 @@
 ---
 name: triage
 description: Triage a JIRA ticket - a bug to a proven root cause (Sentry, logs, live data, code at the deployed SHA, competing causes decided by running their checks), or a question ticket to a short answer per ask. Bottom line first, load-bearing claims verified by darkmoon, facts only a person can see asked for before answering, and a ready-to-post ticket note. --fast skips the verification pass.
-allowed-tools: Read, Grep, Glob, Skill, Bash(git log:*), Bash(git blame:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git -C:*), Bash(gh search:*), Bash(gh api:*), Bash(find:*), Bash(grep:*), Bash(ls:*), Bash(date:*), Bash(wc:*)
+allowed-tools: Read, Grep, Glob, Skill, Bash(curl -sS -o /dev/null -I --max-time 10:*), Bash(git log:*), Bash(git blame:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git -C:*), Bash(gh search:*), Bash(gh api:*), Bash(find:*), Bash(grep:*), Bash(ls:*), Bash(date:*), Bash(wc:*)
 ---
 
 # /triage - JIRA Ticket Triage
@@ -16,14 +16,14 @@ Investigate a JIRA ticket end-to-end and answer what it asks: a bug gets a prove
 /triage PROJ-1234 --fast      # skip the independent verification pass (Step 5) for a quick look
 ```
 
-**Service catalog:** read `~/.config/claude-skills/services.md` in Step 1 - it names the log search skill, the data lookup skill, the GitHub org, and per service its repo, Sentry project, log service and notes (compiled frames, which frontend is which). Tracing without it is guessing; a value it lacks is asked for or marked inferred, never invented.
+**Service catalog:** read `~/.config/claude-skills/services.md` in Step 1 - it names the log search skill, the data lookup skill, the GitHub org, the VPN probe, and per service its repo, Sentry project, log service and notes (compiled frames, which frontend is which). Tracing without it is guessing; a value it lacks is asked for or marked inferred, never invented.
 
 ## Output contract - the triage is NOT done until it shows
 
 The order is fixed: the answer first, the evidence last ("bottom line up front"). Everything above `Details` fits on one screen: **at most 15 lines before the ticket note** - count them before showing; more is WRONG, and the excess moves under Details. A table cell holds at most 15 words; anything longer is a bullet, since a long cell wraps into an unreadable block in a terminal.
 
 **Both shapes, top to bottom:**
-1. **Head** - the shape's head block (bug: TL;DR + verdict; question: the ask + the answer table), Step 6.
+1. **Head** - the shape's head block (bug: TL;DR + fix size + verdict; question: the ask + the answer table), then the Ticket line, Step 6.
 2. **Needs you** - facts only a person can get (Step 4's gate) and decisions that are yours (policy, owner, priority). `none` when empty.
 3. **Ticket note** (Step 7), passing its word count.
 4. **Details** - the rest, below a `### Details` heading: the evidence ledger (every Step 4 source as `checked: <result>`, `not applicable` or `unavailable: <reason>`), the verification line (`Verified: N claims via darkmoon - U upheld, W weak, C can't-determine, R refuted` or `skipped (--fast)`), and the open questions. Details is the last section: nothing follows it.
@@ -43,6 +43,7 @@ Run these independent reads **in one message**: the service catalog, and the tic
 - **Time context** (when reported, when last occurred, any deadline)
 - **The asks** - every question still open: who asked it, of whom, and when. An ask answered later in the thread is not open.
 - **Linked work** - linked tickets and PRs, with their state
+- **Activity** - status, assignee, the latest comment's author and date, and the Linked PRs lookup's PRs with their state: the head's Ticket line
 
 **Pick the shape** and say which in one line:
 - **Bug** - the ticket reports something broken: an error, a stack trace, a Sentry link, a wrong result. Run every step.
@@ -51,6 +52,8 @@ Run these independent reads **in one message**: the service catalog, and the tic
 A ticket that reports a failure AND carries open asks gets the question head, since the asks are what someone is waiting on: the failure's cause is answered as one of the asks, every step still runs, and the bug-shape fields (trigger, root cause, introduced-by, reproduction hint) go under Details.
 
 Summarize the ticket in 3-4 lines before proceeding: for a question, the ask in one line first - who needs what, by when, and why.
+
+**VPN:** when the catalog has a *VPN probe*, run `curl -sS -o /dev/null -I --max-time 10 <the catalog's VPN probe URL>`: exit 0 (any HTTP status) = on VPN; `curl: (6)`, `(7)` or `(28)` = off, in the message after the catalog read. Off VPN → tell the user at once ("Connect to VPN: logs and live record state need it") and carry on with the steps that don't need it; Step 2 runs the probe again before calling logs unavailable.
 
 ### Step 1b - Fetch the Sentry Issue
 
@@ -88,7 +91,7 @@ Use the catalog's **Log search skill** (`none` → note "logs unavailable: no lo
 
 Record what you find AND what you don't find. Absence of evidence matters.
 
-If the log skill fails (unreachable host, VPN down, auth error), skip to Step 3 and note "logs unavailable: <reason>" in the triage output.
+If the log skill fails (unreachable host, VPN down, auth error), run the VPN probe once more (the user may have connected since Step 1) and retry on success; otherwise skip to Step 3 and note "logs unavailable: <reason>" in the triage output.
 
 ### Step 3 - Trace Through Code
 
@@ -157,6 +160,8 @@ A check darkmoon can't re-run (a live `dig` or `curl`, a dashboard read the user
 
 Write the head for the shape, then Needs you, then the ticket note, then Details - the contract's order. Every code/method/file link is a GitHub permalink pinned to a commit SHA (`https://github.com/<org>/<repo>/blob/<sha>/<path>#L<n>` - the SHA actually read: the Sentry release SHA when known, else `git rev-parse HEAD` of the analyzed checkout, which must exist on the remote); a branch-name link (`/blob/master/`) rots and is WRONG. Snippets go in fenced code blocks with a language tag.
 
+**Size** counts the fix Recommendations names: the files it edits, the lines it changes judged from the code read in Step 3 (`~` marks the estimate, tests counted apart), and the repos. A Can't-determine verdict has no fix to size: write `unknown until the cause is settled`. A fix outside the code (a vendor setting, a data backfill, a config value) is `no code change - <where>`. **Ticket** comes from Step 1's Activity, never from memory of an earlier run.
+
 Words: plain ones. A term the reader would have to look up gets replaced or said in plain words. No process notes ("one slip to flag", "I ran X earlier") above Details.
 
 **Bug head:**
@@ -167,8 +172,11 @@ Words: plain ones. A term the reader would have to look up gets replaced or said
 - Broke: <one plain line>
 - Why: <one plain line>
 - Fix: <one plain line>
+- Size: <N files, ~M lines + tests, R repo(s)> | no code change - <where> | unknown until the cause is settled
 
 Verdict: <Confirmed | Likely | Can't-determine> · <X>% · to reach certainty: <the one check> - ran it: <result> | can't run here: <reason>
+
+Ticket: <status> · <assignee | unassigned> · last comment <author, date> | no comments · PRs: <link (state)>, ... | none
 
 Needs you: <facts only a person can get, with where to look; your decisions> | none
 
@@ -213,6 +221,8 @@ The ask: <who needs what, by when, and why - one line>
 | Ask | Answer | Sure? |
 |---|---|---|
 | <ask, 15 words max> | <answer, 15 words max> | <proven: source / likely / can't tell yet> |
+
+Ticket: <status> · <assignee | unassigned> · last comment <author, date> | no comments · PRs: <link (state)>, ... | none
 
 Needs you: <facts only a person can get, with where to look; your decisions> | none
 
