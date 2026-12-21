@@ -14,6 +14,7 @@ A value still reading `<your ...>` is unfilled and counts as missing, and a tabl
 | Clones dir | `<your clones dir, e.g. $WORKSPACE (export it in your shell profile)>` |
 | Log search skill | `<your log search skill, e.g. /my-logs, or none>` |
 | Data lookup skill | `<your skill that reads live record state, e.g. /my-data, or none>` |
+| VPN probe | `<a URL only reachable on your VPN, e.g. https://vpn-check.acme.internal, or none>` |
 | Spread tags (Sentry) | `<your Sentry tags that answer "one customer or everyone?", e.g. tenant_id, user, region>` |
 | Deploy SHA when a Sentry release is null | `<your source of the deployed commit, e.g. a log field or a deploy dashboard>` |
 

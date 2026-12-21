@@ -118,10 +118,10 @@ if [ -n "${WORKSPACE:-}" ]; then ok '$WORKSPACE' "$WORKSPACE"
 else warn '$WORKSPACE' "unset - export it to your clones directory → /aristarchus, /triage, /sentry-fix, /ludleth, /siegmeyer, /firelink"; fi
 # The same local test gh makes before an API call: a token in the environment or a host in hosts.yml. gh auth token
 # is no test, since it also finds a keyring token that gh api won't use; gh auth status needs the network.
-if ! command -v gh >/dev/null; then warn gh "not installed → /aristarchus, /nicepr, /triage, /sentry-fix, /ludleth, /siegmeyer, /firelink"
+if ! command -v gh >/dev/null; then warn gh "not installed → /aristarchus, /nicepr, /triage, /firewatch, /sentry-fix, /ludleth, /siegmeyer, /firelink"
 elif [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || grep -q '^[^[:space:]#]' "${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}/hosts.yml" 2>/dev/null; then
     ok gh "logged in"
-else warn gh "not logged in - run gh auth login → /aristarchus, /nicepr, /triage, /sentry-fix, /ludleth, /siegmeyer, /firelink"; fi
+else warn gh "not logged in - run gh auth login → /aristarchus, /nicepr, /triage, /firewatch, /sentry-fix, /ludleth, /siegmeyer, /firelink"; fi
 if python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then ok python3 "$(python3 --version 2>&1)"
 else warn python3 "missing or older than 3.8 → /firelink"; fi
 

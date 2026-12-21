@@ -1,12 +1,12 @@
 ---
 name: firewatch
-description: Investigate production alerts - assess severity, search logs, trace errors, and create JIRA tickets
+description: Investigate production alerts - assess severity, search logs, trace errors, and create JIRA tickets. Also diagnoses a CI failure from a GitHub Actions or Jenkins run URL - flaky, caused by the PR, or a broken base branch
 allowed-tools: Read, Grep, Glob, Skill, Bash(curl -sS:*), Bash(gh search:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh api:*), Bash(git log:*), Bash(git show:*), Bash(git blame:*), Bash(find:*), Bash(jq:*), Bash(grep:*), Bash(tail:*), Bash(head:*), Bash(date +%s)
 ---
 
 # /firewatch - Production Alert Investigation
 
-Investigate production alerts end-to-end: assess severity, match known patterns, search logs, trace through code, and optionally create a JIRA ticket.
+Investigate production alerts end-to-end: assess severity, match known patterns, search logs, trace through code, and optionally create a JIRA ticket. A CI run URL gets the CI Failures pattern instead: flaky, caused by the PR, or a broken base branch.
 
 ## Usage
 
@@ -14,13 +14,14 @@ Investigate production alerts end-to-end: assess severity, match known patterns,
 /firewatch <paste alert text or description>
 /firewatch 500s spike on <service>
 /firewatch Opsgenie alert #<tinyId>
+/firewatch <GitHub Actions run or job URL | Jenkins build URL>
 /firewatch check all services
 ```
 
 ## Service catalog
 
 Read `~/.config/claude-skills/services.md` **before Step 1** - every step depends on it. Its sections:
-- **Global** - GitHub org, clones dir, *Log search skill* (`<log-skill>` below), spread tags
+- **Global** - GitHub org, clones dir, *Log search skill* (`<log-skill>` below), *VPN probe*, spread tags
 - **Services** - per service: repo, Sentry project(s) (`none` = no Sentry project), log service, notes on service boundaries
 - **Alerts** - incident channel, on-call guide, Jira project + label for alert tickets, typical cascade, and known patterns specific to these systems
 - **Jenkins**, **Datadog**, **Opsgenie** - base URL and job naming, env tag and service-to-APM-metric table, alert-stream notes
@@ -31,6 +32,10 @@ Assessing severity or matching patterns without it is WRONG - known patterns and
 ## Process
 
 ### Step 1 - Parse Alert & Assess Severity
+
+**VPN:** when the catalog has a *VPN probe*, run `curl -sS -o /dev/null -I --max-time 10 <the catalog's VPN probe URL>`: exit 0 (any HTTP status) = on VPN; `curl: (6)`, `(7)` or `(28)` = off, with the first queries. Off VPN → tell the user at once ("Connect to VPN: logs need it") and carry on with the sources that don't.
+
+**A CI run URL** (GitHub Actions `/actions/runs/<run>`, Jenkins `/job/<job>/<number>`) is CI, not production: skip severity and the other patterns and go straight to **CI Failures**.
 
 Extract from the alert text:
 - **Service name** - matched against the catalog's Services table
@@ -82,8 +87,12 @@ Then apply pattern-specific steps:
 - If client error references API call, search the backend service handling that endpoint
 - Check if error correlates with specific endpoint, user, or org - the deep-dive's `transaction`/`url` tags name the endpoint
 
-#### Failed Jenkins Jobs
-CI/CD, not production. Read `~/.claude/skills/firewatch/references/jenkins.md` once, with the Read tool, and follow it: build history first (the flaky/deterministic/broken verdict table), then the console error, then act on the verdict. Jenkins is read-only - GET only.
+#### CI Failures (Jenkins, GitHub Actions)
+CI/CD, not production - a failed Jenkins job alert or a CI run URL. Read the reference for the system once, with the Read tool, and follow it: history first (its verdict table), then the failing step's error, then act on the verdict.
+- **Jenkins** (an alert, or a build URL - `/job/<job>/<number>` gives both): `~/.claude/skills/firewatch/references/jenkins.md`. Jenkins is read-only - GET only.
+- **GitHub Actions** (a run or job URL): `~/.claude/skills/firewatch/references/github-actions.md`. Read-only - `gh api` GETs only.
+
+A CI run URL reports in the CI shape (Step 5), with no severity and no ticket unless the user asks.
 
 #### Datadog APM (5xx, latency, monitors)
 Request-level numbers logs can't give: 5xx rate, p95 latency, which endpoint. Prepend to EVERY bash call that hits Datadog:
@@ -231,6 +240,20 @@ Confidence: <X>%
 <Actions Claude cannot perform: restart pods, check who is on call in Opsgenie, acknowledge/close Opsgenie alerts, post in the incident channel, mute/resolve Datadog monitors, resolve/assign Sentry issues, re-run Jenkins jobs, etc.>
 ```
 
+**CI shape** (a CI run URL):
+
+```
+## CI: <repo> <workflow or job> #<run or build> - <the verdict from the reference's table>
+
+- Failed: <job / step> - <the error line, quoted>
+- History: <attempts and runs on this commit with results; base branch runs in the window>
+- PR: <link> - failing files it touches: <list> | none | not a PR build
+- Next: <the action for the verdict>
+
+### Requires Human
+<rerun, notify the author - whatever the verdict needs>
+```
+
 **Completion contract - the report is NOT done until it contains:**
 - Error count with source - an exact count from the log skill (aggregation sums are distribution-only, never the headline count)
 - Severity with justification (L1-L4 + why)
@@ -240,7 +263,7 @@ Confidence: <X>%
 - If Sentry was queried: Sentry counts labeled in-period vs lifetime, with the SHORT-ID + permalink and the Class of each issue cited
 - If Datadog was queried: APM 5xx and hit counts with the query and window, p95 as `max` in seconds, firing monitors' links (or `total=0` shown), both windows' 5xx sums if you call spike vs baseline, and failed/empty-`.hits` queries reported as `Can't-determine`
 - If Opsgenie was checked: the history total with the query and window, and the flapping/first-firing/neither verdict; plus tinyId, priority and `count` when a tinyId was extracted
-- If Jenkins was checked: the flaky/deterministic/broken/Can't-determine verdict backed by the build numbers + SHAs from the history, and the console error line
+- If CI was checked (Jenkins or GitHub Actions): the verdict from the reference's table, backed by the build or run numbers + SHAs from the history, the failing step's error line, and for a PR build whether the PR touches the failing files; an alert's severity and a ticket do not apply to a CI run URL
 
 ### Step 6 - Create JIRA Ticket (if needed)
 
@@ -257,6 +280,8 @@ For Sentry-originated alerts, check for existing duplicate tickets before creati
 ## Quick Health Check
 
 When invoked with `check all services`, run the catalog's **Health check** queries directly as raw **curl** - not through the log skill. This is a breadth scan - counts + top buckets per service, not a deep investigation. No Health check section → say so and stop.
+
+**Step 0 - VPN.** Run the catalog's *VPN probe* first, as in Step 1 of the Process; off VPN → say so and stop, since every query below needs it.
 
 **Step 1 - Parallel top-error queries.** Issue every query the section lists as a **separate Bash tool call in ONE message** - Claude Code runs independent tool calls in parallel. Do NOT use shell backgrounding (`&` + `wait`). Never MCP log tools - they return full documents that bloat context.
 

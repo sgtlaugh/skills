@@ -1,6 +1,6 @@
 # Failed Jenkins jobs - firewatch reference
 
-Read by `/firewatch` for a failed Jenkins job alert; the catalog it names is `~/.config/claude-skills/services.md`.
+Read by `/firewatch` for a failed Jenkins job alert or a Jenkins build URL (`<base>/job/<job>/<number>` names both); the catalog it names is `~/.config/claude-skills/services.md`.
 
 CI/CD, not production. The job decides the stakes - the catalog's **Jenkins** section says what each job suffix blocks and how jobs are named.
 
@@ -14,8 +14,8 @@ Pass `-g` whenever the URL has `tree=` - its `[]{}` are curl glob syntax otherwi
 
 1. **History - the flaky verdict comes from here, not from one build:**
    ```bash
-   curl -sS --fail-with-body -g -u "$JENKINS_AUTH" "$J/job/<job>/api/json?tree=builds[number,result,timestamp,actions[causes[shortDescription],parameters[name,value],lastBuiltRevision[SHA1]]]{0,8}" \
-     | jq -r '.builds[] | [.number, (.result // "RUNNING"), (.timestamp/1000|todate),
+   curl -sS --fail-with-body -g -u "$JENKINS_AUTH" "$J/job/<job>/api/json?tree=builds[number,result,timestamp,duration,actions[causes[shortDescription],parameters[name,value],lastBuiltRevision[SHA1]]]{0,8}" \
+     | jq -r '.builds[] | [.number, (.result // "RUNNING"), (.timestamp/1000|todate), "\(.duration/60000|floor)m",
          ([.actions[]?.parameters?[]? | select(.name=="ghprbActualCommit") | .value[:10]][0] // [.actions[]?.lastBuiltRevision?.SHA1? | select(.)][0][:10] // "-"),
          ([.actions[]?.causes?[]?.shortDescription] | join("; ") | .[:80])] | @tsv'
    ```
@@ -38,6 +38,6 @@ Pass `-g` whenever the URL has `tree=` - its `[]{}` are curl glob syntax otherwi
    ```
    Console text contains author emails - quote the error lines only.
 3. **PR builds** (GitHub Pull Request Builder) carry `ghprbPullId`, `ghprbPullLink`, `ghprbActualCommit`, `ghprbPullAuthorLogin` in their parameters. Check the diff for test-breaking changes: `gh pr diff <ghprbPullId> --repo <github-org>/<repo>`.
-4. **Act on the verdict:** flaky → ticket naming the job + builds; deterministic → put the PR author (`ghprbPullAuthorLogin`, or the "Started by GitHub push by <user>" cause) under **Requires Human** to notify; broken environment → ticket to the job owner (catalog's *Infra job owner* for infra jobs); Can't-determine → report the history you saw.
+4. **Act on the verdict:** flaky → a ticket naming the job + builds (from an alert; a build URL gets one only if the user asks); deterministic → put the PR author (`ghprbPullAuthorLogin`, or the "Started by GitHub push by <user>" cause) under **Requires Human** to notify; broken environment → ticket to the job owner (catalog's *Infra job owner* for infra jobs); Can't-determine → report the history you saw.
 
 **Jenkins is read-only here** - GET only. Never `POST` to `/build`, `/rebuild`, `/stop` or `/doDelete`; re-running a job is a human action.
