@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
 # voice-gate.sh - mechanical gate for text about to be posted on GitHub (see references/github-voice.md)
 #
-# Usage: voice-gate.sh [--max-chars N] [--max-sentences N] [file]   (stdin when no file)
+# Usage: voice-gate.sh [--max-chars N] [--max-sentences N] [--evidence-max N] [file]   (stdin when no file)
 #   --max-sentences: a prose paragraph may run at most N sentences, whatever its length
+#   --evidence-max: a <details> block is evidence, held to N characters of its own and kept out of the two caps above
 #   A JSON array of objects with a "body" (review comments) is checked per comment, plus the 5-comment cap.
 #   Anything else is one comment.
 # Exit 0 = clean (prints "voice-gate: clean"), 1 = violations (one per line on stdout), 2 = usage error.
 
-max=600 maxs=0
+max=600 maxs=0 evmax=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --max-chars) [ $# -ge 2 ] || { echo "voice-gate: --max-chars needs a number" >&2; exit 2; }; max="$2"; shift 2 ;;
         --max-chars=*) max="${1#*=}"; shift ;;
         --max-sentences) [ $# -ge 2 ] || { echo "voice-gate: --max-sentences needs a number" >&2; exit 2; }; maxs="$2"; shift 2 ;;
         --max-sentences=*) maxs="${1#*=}"; shift ;;
-        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+        --evidence-max) [ $# -ge 2 ] || { echo "voice-gate: --evidence-max needs a number" >&2; exit 2; }; evmax="$2"; shift 2 ;;
+        --evidence-max=*) evmax="${1#*=}"; shift ;;
+        -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
         *) break ;;
     esac
 done
 case "$max" in ''|*[!0-9]*) echo "voice-gate: --max-chars needs a number" >&2; exit 2 ;; esac
 case "$maxs" in ''|*[!0-9]*) echo "voice-gate: --max-sentences needs a number" >&2; exit 2 ;; esac
+case "$evmax" in ''|*[!0-9]*) echo "voice-gate: --evidence-max needs a number" >&2; exit 2 ;; esac
 
 input=$(cat "${1:-/dev/stdin}") || exit 2
 banned="$(dirname "$0")/references/banned-list.md"
@@ -38,7 +42,7 @@ emit() {
     if $json; then jq -j '.[] | .body + "\u0000"' <<<"$input"; else printf '%s\0' "$input"; fi
 }
 
-emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne '
+emit | MAX="$max" MAXS="$maxs" EVMAX="$evmax" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne '
     BEGIN {
         our @phrases;
         open my $fh, "<:encoding(UTF-8)", $ENV{BANNED} or die "voice-gate: $ENV{BANNED}: $!\n";
@@ -78,7 +82,7 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
     my @v;
 
     # Walk fences once: language, length, <details> wrapping, suggestion size
-    my ($in, $lang, $lines, $details, $prose) = (0, "", 0, 0, "");
+    my ($in, $lang, $lines, $details, $prose, $lead, $evidence) = (0, "", 0, 0, "", "", "");
     for my $line (split /\n/, $body, -1) {
         if (!$in && $line =~ /^\s*(`{3,}|~{3,})\s*(\S*)/) {
             ($in, $lang, $lines) = (1, $2, 0);
@@ -99,6 +103,8 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
         # the rules for the writer apply to it, and it counts toward no length
         next if $line =~ /^\s*>/;
         $prose .= "$line\n";
+        # Evidence still meets every content rule below; only the length and sentence caps leave it out
+        if ($ENV{EVMAX} && ($details > 0 || $line =~ m{</?details>}i)) { $evidence .= "$line\n" } else { $lead .= "$line\n" }
     }
     push @v, "unclosed code fence" if $in;
 
@@ -111,8 +117,10 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
     $text =~ s{\]\([^)]*\)}{]}g;
 
     # A link counts as its visible text: a permalink URL is not prose the reader has to get through
-    my $len = length($prose =~ s/\[([^\]\n]*)\]\([^)\s]*\)/$1/gr =~ s/\s+$//r);
+    my $len = length($lead =~ s/\[([^\]\n]*)\]\([^)\s]*\)/$1/gr =~ s/\s+$//r);
     push @v, "$len characters of prose (max $ENV{MAX}) - cut to the fact and the question" if $len > $ENV{MAX};
+    my $elen = length($evidence =~ s{<summary>.*?</summary>}{}gisr =~ s/<\/?details>//gir =~ s/\[([^\]\n]*)\]\([^)\s]*\)/$1/gr =~ s/^\s+|\s+$//gr);
+    push @v, "$elen characters in the evidence block (max $ENV{EVMAX}) - keep the facts, cut the words" if $ENV{EVMAX} && $elen > $ENV{EVMAX};
     push @v, "heading \"$1\" (comments are paragraphs)" if $text =~ /^(#{1,6}\s.*)$/m;
     push @v, "emoji \"$1\"" if $text =~ /([\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B50}\x{2B06}\x{2934}\x{2935}\x{3030}\x{FE0F}])/;
     push @v, "severity tag \"$1\" (only **Minor nit:** is used)" if $text =~ /(\[(?:critical|warning|blocker|major|minor|nit|info|suggestion)\]|\*\*(?:critical|warning|blocker|major|severity)[^*]*\*\*)/i;
@@ -163,6 +171,8 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
     # References must be clickable: a file:line as a link to the blob, a PR in another repo as owner/repo#N
     # (GitHub autolinks only that form). Code spans count here: `a.py:12` in backticks is still not a link.
     (my $unlinked = $prose) =~ s/\[[^\]\n]*\]\([^)\s]*\)//g;
+    (my $lead_unlinked = $lead) =~ s/\[[^\]\n]*\]\([^)\s]*\)//g;
+    $lead_unlinked =~ s{https?://\S+}{}g;
     $unlinked =~ s{https?://\S+}{}g;
     # A file extension starts with a letter (so 16.9:1 and 10.30:15 are not files), and a host:port is not a file
     while ($unlinked =~ /(?<![\w\/.-])([\w\/.-]+\.[A-Za-z][A-Za-z0-9]{0,5}):(L?\d+(?:-L?\d+)?)\b/g) {
@@ -177,7 +187,7 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
     # Short paragraphs: a wall of text gets skimmed. A prose paragraph (not a list item, quote or table) runs
     # at most ~320 characters, and more than 3 sentences only when they are short (240 characters in all); past that it splits, or its parallel facts become bullets.
     my $pn = 0;
-    for my $para (split /\n\s*\n/, $unlinked) {
+    for my $para (split /\n\s*\n/, $lead_unlinked) {
         next if $para =~ /^\s*([-*>|]|\d+\.)\s/;
         (my $flat = $para) =~ s/\s+/ /g; $flat =~ s/^ | $//g;
         next unless length $flat;

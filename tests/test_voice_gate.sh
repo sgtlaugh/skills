@@ -130,10 +130,44 @@ check "a linked ticket, UTF-8 and SHA-256 pass" 0 "" 'Same as [OWL-512](https://
 check "a bare status code is left alone" 0 "" 'The route now returns 403 for a caller outside the org.'
 check "per-comment numbering in JSON" 1 "comment 2: em dash" "[{\"body\":\"fine\"},{\"body\":\"hoot ${EM} hoot\"}]"
 
+# checkf <desc> <expected exit> <needle or ""> <text> <gate flags...>
+checkf() {
+    local desc="$1" expected="$2" needle="$3" text="$4" out rc; shift 4
+    out=$(printf '%s' "$text" | bash "$GATE" "$@" 2>&1); rc=$?
+    if [ "$rc" = "$expected" ] && { [ -z "$needle" ] || grep -qF -- "$needle" <<<"$out"; }; then
+        echo "  PASS: $desc"; pass=$((pass+1))
+    else
+        echo "  FAIL: $desc (expected $expected${needle:+ with \"$needle\"}, got $rc: $out)"; fail=$((fail+1))
+    fi
+}
 check "one-letter arithmetic outside backticks" 1 'expression "N-1"' "Each run removes N-1 copies of the perch."
 check "a comparison outside backticks" 1 'expression "N ≥ 2"' "When N ≥ 2 owls land, both runs trim."
 check "an ASCII comparison outside backticks" 1 'expression "count >= 3"' "It only retries while count >= 3."
 check "expressions in backticks are fine" 0 "" 'Each run removes `N-1` copies once `N ≥ 2`.'
 check "a hyphenated word or a range is not an expression" 0 "" "The follow-up covers the 2-3 owls left."
+EVID=$'<details><summary>Evidence</summary>\n\n'
+long=$(printf 'The perch lock is never renewed after the first hour of the run. %.0s' $(seq 6))
+checkf "evidence-max keeps a collapsed block out of the prose cap" 0 "" "Does the perch lock still hold past the hour?
+
+${EVID}- ${long}
+</details>" --max-chars 200 --max-sentences 3 --evidence-max 600
+checkf "evidence-max caps the block on its own" 1 "characters in the evidence block (max 120)" "Does the perch lock still hold past the hour?
+
+${EVID}- ${long}
+</details>" --max-chars 200 --evidence-max 120
+checkf "evidence still meets the backtick rules" 1 'identifier "renew_lock"' "Does the perch lock still hold past the hour?
+
+${EVID}- Nothing calls renew_lock after the first hour.
+</details>" --max-chars 200 --evidence-max 600
+checkf "the lead still meets the prose cap" 1 "characters of prose (max 60)" "Does the perch lock still hold past the hour, once a forced run starts late?
+
+${EVID}- Nothing renews it.
+</details>" --max-chars 60 --evidence-max 600
+checkf "without evidence-max a block counts as prose, as before" 1 "characters of prose (max 200)" "Does the perch lock still hold past the hour?
+
+${EVID}- ${long}
+</details>" --max-chars 200
+checkf "a raw URL still leaves a paragraph's length" 0 "" "Does the perch lock hold? https://github.com/acme/owl/blob/$SHA/owl/perch.py#L1 https://github.com/acme/owl/blob/$SHA/owl/perch.py#L2 https://github.com/acme/owl/blob/$SHA/owl/perch.py#L3 https://github.com/acme/owl/blob/$SHA/owl/perch.py#L4" --max-chars 600 --evidence-max 600
+
 echo "  --- $pass passed, $fail failed ---"
 [ "$fail" -eq 0 ]
