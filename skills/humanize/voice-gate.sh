@@ -122,7 +122,10 @@ emit | MAX="$max" MAXS="$maxs" COUNT="$count" BANNED="$banned" perl -CSD -0 -ne 
         if $prose =~ /(?<!`)(\(\s*\[[^\]\n]{1,60}\]\([^)\s]+\)[^()\n]{0,40}\))/;
     # "~31 minutes" reads like a model estimating; a person rounds it (30 minutes) or says about
     push @v, "approximate number \"$1\" - round it, or say about" if $text =~ /(?<![\w~])(~\s?\d[\d.,]*(?:\s?[a-zA-Z%]+)?)/;
-    push @v, "praise filler \"$1\"" if $text =~ /\b(great (?:job|work|catch|question|pr|change)|nice (?:job|work|catch)|well done|kudos|awesome work|excellent work)\b/i;
+    push @v, "praise filler \"$1\"" if $text =~ /\b(great (?:job|work|catch|question|pr|change)|(?:nice|good) (?:job|work|catch)|well done|kudos|awesome work|excellent work)\b/i;
+    # Drafts reach for a colon four times as often as you do, mostly to open a list; a full sentence opens it instead
+    (my $colons = $text) =~ s/\*\*[^*\n]+:\*\*|\d:\d|\.[A-Za-z]\w*:L?\d|:[a-z0-9_+-]+://g;
+    push @v, "colon after \"$1\" - end the sentence there, or open the list with a full sentence" if $colons =~ /([^\s:][^\n:]{0,29}):/;
     # A drafting session can leave a note about its own process in the text (seen live: a line saying the gate
     # ran on "this draft"); posted under your name, it gives the whole comment away
     push @v, "note about drafting \"$1\" (delete the line: it talks about the draft, not the code)" if $text =~ /\b(voice[- ]gate(?:\.sh)?|before posting|as an AI\b|language model|(?:this|the) draft (?:comment|reply|note|review)|run it once more)/i;

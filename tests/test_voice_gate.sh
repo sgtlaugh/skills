@@ -28,7 +28,7 @@ The owl hoots."
 check "emoji" 1 "emoji" "Looks good 🚀"
 check "fence without a language" 1 "without a language" $'Output:\n```\nhoot\n```'
 check "long code outside details" 1 "outside <details>" "$(printf 'Repro:\n```python\n'; for i in $(seq 16); do echo "hoot($i)"; done; printf '```')"
-check "long code inside details" 0 "" "$(printf 'Repro:\n<details><summary>Repro</summary>\n\n```python\n'; for i in $(seq 16); do echo "hoot($i)"; done; printf '```\n\n</details>')"
+check "long code inside details" 0 "" "$(printf 'Repro below.\n<details><summary>Repro</summary>\n\n```python\n'; for i in $(seq 16); do echo "hoot($i)"; done; printf '```\n\n</details>')"
 check "4-line suggestion" 1 "suggestion block" $'Simpler:\n```suggestion\na = 1\nb = 2\nc = 3\nd = 4\n```'
 check "branch permalink" 1 "not a commit SHA" "See https://github.com/acme/owl/blob/main/owl/moon.py#L42"
 check "bare identifier" 1 "identifier \"retry_count\"" "Should retry_count reset after a success?"
@@ -38,9 +38,13 @@ check "prose over the cap" 1 "characters of prose" "$(printf 'hoot %.0s' $(seq 1
 check "permalink URLs do not count toward the cap" 0 "" "$(printf 'hoot %.0s' $(seq 55))
 
 $(printf 'hoot %.0s' $(seq 55))[\`a.py:12\`](https://github.com/acme/owl/blob/$SHA/some/long/path/to/a.py#L12) and [\`b.py:3\`](https://github.com/acme/owl/blob/$SHA/another/long/path/b.py#L3)"
-check "code does not count toward the cap" 0 "" "$(printf 'Repro:\n```text\n'; printf 'hoot %.0s' $(seq 200); printf '\n```')"
+check "code does not count toward the cap" 0 "" "$(printf 'Repro below.\n```text\n'; printf 'hoot %.0s' $(seq 200); printf '\n```')"
 check "severity tag" 1 "severity tag" "**Critical:** the owl escapes."
 check "praise filler" 1 "praise filler" "Great job on this, the cache works."
+check "good catch is praise filler too" 1 "praise filler" "Good catch, fixed in 4f2a9c1."
+check "colon in prose" 1 "colon" "Two places still miss it: the moon job and the owl cron."
+check "colon introducing a list" 1 "colon" $'The cap does not stop it in these places:\n\n- the moon job\n- the owl cron'
+check "colon in code, links and times is fine" 0 "" "Set \`retries: 3\` before the 10:30 deploy, as in [the config](https://github.com/acme/owl/blob/$SHA/owl.yml#L4)."
 check "contrast framing" 1 "contrast framing" "It's not a cache, it's a leak."
 check "a trailing \"X, not Y\" after is is contrast framing" 1 "contrast framing" "My worry now is scope, not bugs."
 check "a trailing \"X, not Y\" after 's is contrast framing" 1 "contrast framing" "That's a leak, not a cache."
@@ -90,7 +94,7 @@ check "varied openings with one interjection" 0 "" '[{"body":"Hmm, `a` races wit
 check "Well, opener" 1 "talking down" "Well, this is wrong."
 check "a long paragraph is split" 1 "split it, or turn its parallel facts into bullets" "$(printf 'The owl hoots at three in the morning and wakes the nest. %.0s' $(seq 7))"
 check "four short sentences are fine" 0 "" "Looks good. Logs help. I did not test. Merge on Sunday."
-check "a bulleted list is not a paragraph" 0 "" "$(printf 'Hops:\n\n'; for i in 1 2 3 4 5 6; do printf -- '- The owl hoots at three in the morning and wakes the nest number %s.\n' $i; done)"
+check "a bulleted list is not a paragraph" 0 "" "$(printf 'The hops, in order.\n\n'; for i in 1 2 3 4 5 6; do printf -- '- The owl hoots at three in the morning and wakes the nest number %s.\n' $i; done)"
 check "six comments in a review" 1 "6 inline comments" '[{"body":"a"},{"body":"b"},{"body":"c"},{"body":"d"},{"body":"e"},{"body":"f"}]'
 check "a word the list offers as one alternative is not banned alone" 0 "" "Did you consider caching the token here?"
 check "both alternatives of note/consider are banned" 1 "It's important to consider" "It's important to consider the cache."
