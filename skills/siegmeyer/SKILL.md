@@ -118,7 +118,7 @@ A bot's ask gets a verdict like anyone's; a bot is not right by default. An `X` 
 One reply per ask that needs one, in its own thread; review-body and conversation asks get one conversation comment that quotes each ask in a few words. `X` and `M` asks get none: the push and the summary answer them.
 
 - **Short and plain**, the way you write them: one or two sentences, under 200 characters of prose; a `push back` or `answer` may run three sentences, under 350.
-  - `fix`: what changed and its commit, `Fixed in [abc1234](https://github.com/<owner>/<repo>/commit/<sha>)`, plus one sentence only when the fix differs from what was asked.
+  - `fix`: the commit on its own line, worded differently from the other replies in this run (`Fixed in [abc1234](https://github.com/<owner>/<repo>/commit/<sha>).`, `Done in ...`, `Updated in ...`, with `Thanks, ` in front on some), then a blank line and one sentence only when the fix differs from what was asked.
   - `addressed`: where it already is.
   - `push back`: the evidence, once, without hedging or apology.
   - `defer`: the follow-up, stated as what you will do.
