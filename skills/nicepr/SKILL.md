@@ -346,11 +346,7 @@ gh api "repos/$ORG_REPO/labels?per_page=100" --paginate --jq '.[].name'
 ```
 Non-zero exit → say the label lookup failed and the PR has no merge guard. Otherwise pick the first name matching `do[ _-]?not[ _-]?merge`, case-insensitive, anywhere in the name (`DO NOT MERGE`, `do-not-merge/hold`). No match → say the repo has no do-not-merge label, so only the checklist guards the order. Never create the label: repo labels are shared settings.
 
-After `gh pr create` succeeds, add the label in its own call, so a missing triage right fails the label alone:
-```bash
-gh pr edit "$HEAD_REF" --repo $ORG_REPO --add-label "<that name>"
-```
-On success, say in the reply that whoever merges removes it once every prerequisite is deployed. On failure, show the error and say the PR has no merge guard.
+Add `--label "<that name>"` to the `gh pr create` call; the gh write-guard hook passes `gh pr create` flags but blocks `gh pr edit --add-label`. Say in the reply that whoever merges removes the label once every prerequisite is deployed. If create fails on the label alone, rerun it without `--label` and say the PR has no merge guard.
 
 **Default reviewers.** Without `--reviewers` and without `--draft`, read the reviewer list from the local work settings file, and leave yourself out (GitHub refuses a review request from the PR's author):
 ```bash
@@ -363,7 +359,7 @@ Non-empty output → add `--reviewer <output>` and name the reviewers in the rep
 Run Step 0 first (it detects FORK_REMOTE, ORG_REPO, BASE). Re-declare the Step 0 values (`BRANCH`, `FORK_REMOTE`, `ORG_REPO`, `HEAD_REF`) and `BODY_FILE` at the top of each command block - they do not survive between Bash calls. `HEAD_REF` matters here: with `--repo`, a PR from your fork is found only as `<login>:<branch>`, and a PR from a branch of the repo itself only as the bare branch.
 
 ```bash
-gh pr view "$HEAD_REF" --repo $ORG_REPO --json number,title,body,url
+gh pr view "$HEAD_REF" --repo $ORG_REPO --json number,title,body,url,labels
 ```
 
 If no PR found, error out. Check for unpushed commits with `git log $FORK_REMOTE/$BRANCH..HEAD --oneline`; non-empty output → push them:
@@ -378,7 +374,7 @@ git push $FORK_REMOTE HEAD:refs/heads/$BRANCH
 gh pr edit "$HEAD_REF" --repo $ORG_REPO --title "<new-title>" --body-file "$BODY_FILE"
 ```
 
-A new body with a `#### Merge Order` gets the Step 4 merge guard, the same lookup and the same `--add-label` call; adding a label the PR already has is a no-op. Never remove the label: only a person can know every prerequisite is deployed.
+A new body with a `#### Merge Order` on a PR that lacks the Step 4 label: the write-guard hook blocks `--add-label`, so give the user the command to run, `! gh pr edit <PR URL> --add-label "<that name>"`. Never remove the label: only a person can know every prerequisite is deployed.
 
 ## Guard Rails
 
