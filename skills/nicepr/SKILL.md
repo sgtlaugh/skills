@@ -127,13 +127,13 @@ Short, clean, scannable. Write like a human talking to a teammate, not a report.
 <summary><b>Related Issues</b></summary>
 
 **Sentry issues:**
-- [ISSUE-ID](url) - N events, description
+- [ISSUE-ID](url)
 
 **JIRA:**
-- [TICKET-ID](url) - description
+- [TICKET-ID](url)
 
 **GitHub:**
-- https://github.com/<org>/<repo>/pull/<N> - how it relates
+- https://github.com/<org>/<repo>/pull/<N>
 
 </details>
 
@@ -167,7 +167,7 @@ Humor is welcome when it fits naturally - a witty commit reference, a self-depre
 - Imperative mood - "Fix N+1 query" not "Fixed" or "Fixes"
 - One fact per bullet. If a bullet needs two sentences, split it.
 - Be specific: "Fix N+1 query in add_items loop" not "Optimize database performance"
-- Every number in Why (and event counts in Related Issues) must appear in the diff, commits, the JIRA ticket or a linked Sentry issue. With no source, leave the number out; an invented figure is WRONG.
+- Every number in Why or Changes must appear in the diff, commits, the JIRA ticket or a linked Sentry issue. With no source, leave the number out; an invented figure is WRONG.
 
 **Kill these (AI tells):**
 - "This PR introduces/ensures/implements/adds support for". Just state what changed.
@@ -227,7 +227,7 @@ Skip a bullet the commit subject already says in full, and skip petty changes: t
 
 - **Why leads with the cause and a hard number.** When the cause differs from the symptom, open with the one-line `**Root Cause:**` naming the mechanism and the limit or error: "CSV export runs inside the request and hits the 30-second gateway timeout." Then 1-2 sentences sizing it with real figures - counts, ratios, worst case: "Exports stream ~4,000 rows a second. Anything over ~120k rows fails; the largest tenant has 2.1M." Numbers beat adjectives.
 - **Each Changes bullet is one sentence: verb → mechanism → visible effect.** "Move CSV export to a background job that emails a link, so 2M-row exports finish." Identifiers in backticks. A tracked-issue reference is the one allowed second sentence: `Fixes [ISSUE-ID](url).`
-- **Related Issues say how each one relates,** not just that it exists. Group by source with bold sub-heads (**Sentry issues:**, **JIRA:**, **GitHub:**); each item is link - impact (event count) - where (function/endpoint) - symptom. Name the relation: same problem with a different fix, related but not covered here, or "Supersedes https://github.com/acme/billing-api/pull/2965. That one retries; this one removes the cause."
+- **Related Issues list links only,** one per line, grouped by source with bold sub-heads (**Sentry issues:**, **JIRA:**, **GitHub:**). A GitHub URL renders with its title and status, so text after it repeats the title or nests a second one; a Sentry or JIRA link is `[ID](url)` and nothing more. A relation the reviewer needs, like a superseded or reverted PR, goes in Why or a Changes bullet.
 - **QA always covers the triggering input and the behavior that must stay unchanged:** "Export a 2M-row report. A link arrives and there is no 504." and "Export a 50-row report. The file matches the old output." Add a step per variant surface - another view, mode or entry point - when the change reaches it.
 
 ### House style - large PRs (new scripts, pipelines, migrations, performance work)
@@ -281,7 +281,7 @@ Re-read the body one last time. For each sentence ask: "Would a senior engineer 
 
 The PR body is NOT done until:
 1. **Why** section exists with 1-2 sentences plus the optional one-line Root Cause (not a restated diff) - in the large-PR shape, 🚀 Overview fills this role
-2. **Changes** has verb-led bullets (not prose paragraphs), collapsed in `<details>` when long (see the template); Related Issues, when present, is always collapsed - in the large-PR shape, 📖 Description's numbered steps fill this role
+2. **Changes** has verb-led bullets (not prose paragraphs), collapsed in `<details>` when long (see the template); Related Issues, when present, is always collapsed and holds links only - in the large-PR shape, 📖 Description's numbered steps fill this role
 3. **✅ QA Steps**, when present, has `- [ ]` checkboxes with concrete pre-merge actions; absent when there's no manual check (see QA quality). Every merge prerequisite sits under `#### Merge Order` as its own checkbox, and the body opens with the merge-order `[!CAUTION]` banner
 4. Zero sentences start with "This PR introduces/ensures/implements"
 5. Zero parenthetical asides
