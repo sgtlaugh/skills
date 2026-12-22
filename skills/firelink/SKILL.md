@@ -60,7 +60,7 @@ Show one table: item, mode, repos, resources, after, and a note column for the p
 ```json
 {"dir": "~/.cache/firelink/runs/<name>", "lanes": 2, "workdir": "<a checkout the sessions start in>",
  "min_free_disk_gb": 40, "min_free_mem_gb": 4, "disk_path": "/", "item_timeout_hours": 6, "on_low_disk": "<the catalog's disk cleanup command>",
- "setup": ["<a start command for each service the batch uses, safe to rerun>"],
+ "setup": ["<the catalog's batch start command, when set>", "<a start command for each service the batch uses, safe to rerun>"],
  "common": "<the batch rules below>",
  "resources": {"<shared service>": {}, "<service with lane copies>": {"lane_env": {"<VAR>": "<value with {lane}>"}, "lane_setup": "<cmd, safe to rerun>"}},
  "items": [{"id": "<KEY or repo-n>", "prompt": "/ludleth <KEY> --pr\n\nNotes from the user: ...", "resources": ["<service>"], "after": []}]}
@@ -69,6 +69,7 @@ Show one table: item, mode, repos, resources, after, and a note column for the p
    - **Prompts:** ludleth `/ludleth <KEY> --pr`; siegmeyer `/siegmeyer <PR link>`; review `/aristarchus <PR link>` plus "report only: when done, copy your report to <run dir>/reports/<id>.md". The item's notes follow, as "Notes from the user:".
    - **`common`, appended to every prompt:** a stop is final for that item ("SKIPPED: needs decision" or "SKIPPED: blocked" with the exact question); never post, resolve a thread, merge or approve; run every skill in the foreground and don't end the turn until the item is finished; plus the catalog's batch rules when it has them (test commands, retry notes, commit rules).
    - **`workdir`:** a checkout under `$WORKSPACE` (`printenv WORKSPACE`), never a worktree a run may delete.
+   - **`setup` opens with the catalog's Batch start command** (Global table) when it is set and not `none`: housekeeping such as removing worktrees whose PRs merged, so each batch and resume starts with what the last one left cleaned up.
    - **`setup` and `lane_setup` run on every runner start, resumes included, and a non-zero exit stops the run.** Write each so it succeeds when the service is already up: `docker start owl-pg 2>/dev/null || docker run -d --name owl-pg ...`, never a bare `docker run --name` that fails on an existing container.
    - **`on_low_disk`:** the catalog's **Disk cleanup command** (Global table); leave the key out when it is `none` or missing. It runs while lanes are busy, so it must never delete what a running session uses.
    - **`item_timeout_hours`** (default 6, 0 for none) kills a session that runs past it and counts the item failed, so one hung session can't hold its lane and its services for good.
