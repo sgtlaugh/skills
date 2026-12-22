@@ -105,9 +105,10 @@ Short, clean, scannable. Write like a human talking to a teammate, not a report.
 <Optional **Root Cause:** one-line summary, first, when the cause differs from the symptom. Must stay one line. If it needs a paragraph, it's the Why section itself, not a lead-in.>
 <1-2 sentences: the problem or need, sized with real numbers. Not what the code does - why it needs to change.>
 
-### Changes
+<details>
+<summary><b>Changes</b></summary>
 
-- Verb-led bullet per logical change.
+- Verb-led bullet per decision a reviewer would ask about.
 
 - One fact per bullet. Short, direct.
 
@@ -115,8 +116,11 @@ Short, clean, scannable. Write like a human talking to a teammate, not a report.
 
 - Blank line between bullets when each bullet has substantial text (more than a short phrase). For short, one-line bullets, no blank line needed.
 
-### Related Issues
-<!-- optional - only when there are linked Sentry/JIRA/GitHub references -->
+</details>
+
+<!-- Related Issues is optional - only when there are linked Sentry/JIRA/GitHub references -->
+<details>
+<summary><b>Related Issues</b></summary>
 
 **Sentry issues:**
 - [ISSUE-ID](url) - N events, description
@@ -125,12 +129,22 @@ Short, clean, scannable. Write like a human talking to a teammate, not a report.
 - [TICKET-ID](url) - description
 
 **GitHub:**
-- Reference with #number for auto status icons
+- https://github.com/<org>/<repo>/pull/<N> - how it relates
+
+</details>
 
 ### ✅ QA Steps
+
+#### Merge Order
+<!-- only when another PR must merge or deploy first -->
+- [ ] https://github.com/<org>/<repo>/pull/<N> is merged and deployed
+
+#### Checks
 - [ ] <Step 1>
 - [ ] <Step 2>
 ```
+
+Related Issues always collapses. Changes collapses when it has 4 or more bullets or any bullet runs past one line; a short Changes stays open as `### Changes`, since collapsing it hides little and costs a click. Reviewers read the Why, the callout and the QA list, and open the rest on demand. So a behavior change a caller or user will notice stays visible too, as a Why sentence or the callout; only in Changes is WRONG. Keep a blank line after `</summary>` and before `</details>`, or GitHub renders the inner markdown as plain text. With no Merge Order, drop both `####` sub-headings and list the checks straight under `### ✅ QA Steps`; with a Merge Order and no checks, drop `#### Checks`.
 
 Adapt to PR size:
 - **Most PRs**: Why + Changes, plus QA only when a reviewer has a manual check to run before merge (see QA quality).
@@ -180,11 +194,12 @@ PR descriptions should look clean on GitHub:
 - GitHub permalinks for code/file references. Link to the specific commit on the branch, not a line that will drift: `[file.py:42](https://github.com/org/repo/blob/<commit-sha>/path/to/file.py#L42)`
 
 **Use when they earn their space (large/complex PRs):**
-- `> [!NOTE]` / `> [!TIP]` / `> [!CAUTION]` callout blocks for important context
+- `> [!NOTE]` / `> [!TIP]` / `> [!CAUTION]` callout blocks for important context, at most 2 sentences each
 - `<details><summary>Click to expand</summary>...</details>` for long output, benchmarks, logs
 - Tables for structured comparisons (before/after, benchmarks, field mappings)
 - Mermaid diagrams for architecture or flow changes
-- Reference related issues with `#number` - GitHub auto-shows status icons (green = open, purple = closed or merged)
+
+**PR references:** every mention of a PR, each time, is its bare full URL: `https://github.com/acme/billing-api/pull/2965`. GitHub renders it as a short reference with a live status icon. `#2965`, `acme/billing-api#2965`, `PR 2965` or `billing-api 2965` written by hand is WRONG: a bare number links to the wrong repo or to nothing.
 
 **Never:**
 - Walls of text. Max 3 sentences per block, then break into bullets.
@@ -192,21 +207,23 @@ PR descriptions should look clean on GitHub:
 
 ### QA quality
 
-**Include QA only when a reviewer can do something before merge** - hit an endpoint, click a UI flow, run a migration against a copy. Pure refactors, test-only, CI, docs and config-only PRs get no QA section; a padded QA list is WRONG.
+**Include QA only when a reviewer can do something before merge** - hit an endpoint, click a UI flow, run a migration against a copy. Pure refactors, test-only, CI, docs and config-only PRs get no checks; a padded QA list is WRONG. A merge prerequisite still gets its QA section, whatever the PR type.
 
-**A PR that needs another PR merged or deployed first** opens its QA Steps with that prerequisite as a checkbox, the PR linked: `- [ ] acme/billing-api#2965 is merged and deployed`. Name each sibling PR by its link, found with `gh search prs '"<KEY>"' --owner <org>`; a branch name only when no PR exists yet.
+**A PR that needs another PR merged or deployed first** opens its QA Steps with a `#### Merge Order` sub-heading, one checkbox per prerequisite: `- [ ] https://github.com/acme/billing-api/pull/2965 is merged and deployed`. Each line is the link plus at most 8 words; why the order matters belongs in Changes. Find each sibling PR with `gh search prs '"<KEY>"' --owner <org>`, and use a branch name only when no PR exists yet. A PR that merges after this one is not a prerequisite: it goes under Related Issues. The remaining checks follow under `#### Checks`.
 
 Each QA item names a concrete action + expected result. "Verify it works" is NOT a QA item. Never include running tests as a QA step - tests are covered by CI. Never include post-deploy items ("watch Sentry after release", "monitor error rate") - those aren't reviewer actions.
 
 ### Bullet granularity
 
-Changes bullets should roughly match commit granularity. 3 commits = ~3 bullets, not 8 bullets expanding every file touched. The diff shows file-level details; bullets tell the story.
+Commits set the upper bound on Changes bullets, not the target: 3 commits = at most ~3 bullets, never 8 expanding every file touched. The diff shows file-level details; bullets tell the story.
+
+Skip a bullet the commit subject already says in full, and skip petty changes: tests for the change above, a docs or `CLAUDE.md` line, a rename, an import, a comment. Keep a test bullet only when the test pins a behavior the code bullets don't name.
 
 ### House style - focused PRs (most PRs: a fix, a hardening, a feature slice)
 
 - **Why leads with the cause and a hard number.** When the cause differs from the symptom, open with the one-line `**Root Cause:**` naming the mechanism and the limit or error: "CSV export runs inside the request and hits the 30-second gateway timeout." Then 1-2 sentences sizing it with real figures - counts, ratios, worst case: "Exports stream ~4,000 rows a second. Anything over ~120k rows fails; the largest tenant has 2.1M." Numbers beat adjectives.
 - **Each Changes bullet is one sentence: verb → mechanism → visible effect.** "Move CSV export to a background job that emails a link, so 2M-row exports finish." Identifiers in backticks. A tracked-issue reference is the one allowed second sentence: `Fixes [ISSUE-ID](url).`
-- **Related Issues say how each one relates,** not just that it exists. Group by source with bold sub-heads (**Sentry issues:**, **JIRA:**, **GitHub:**); each item is link - impact (event count) - where (function/endpoint) - symptom. Name the relation: same problem with a different fix, related but not covered here, or "Supersedes #N. That one retries; this one removes the cause."
+- **Related Issues say how each one relates,** not just that it exists. Group by source with bold sub-heads (**Sentry issues:**, **JIRA:**, **GitHub:**); each item is link - impact (event count) - where (function/endpoint) - symptom. Name the relation: same problem with a different fix, related but not covered here, or "Supersedes https://github.com/acme/billing-api/pull/2965. That one retries; this one removes the cause."
 - **QA always covers the triggering input and the behavior that must stay unchanged:** "Export a 2M-row report. A link arrives and there is no 504." and "Export a 50-row report. The file matches the old output." Add a step per variant surface - another view, mode or entry point - when the change reaches it.
 
 ### House style - large PRs (new scripts, pipelines, migrations, performance work)
@@ -220,7 +237,7 @@ Changes bullets should roughly match commit granularity. 3 commits = ~3 bullets,
 - **Usage** is one bash block with one commented command per mode; operational caveats go in `> [!TIP]`.
 - **Performance** is an `Instance | Size | Before | After | Speedup` table (speedup in bold), plus how it was measured and a link to the baseline run.
 
-Public example of the plain Why/Changes voice: [Codex PR #31837](https://github.com/openai/codex/pull/31837) - verb-led bullets, zero filler.
+Public example of the plain Why/Changes voice: https://github.com/openai/codex/pull/31837 - verb-led bullets, zero filler.
 
 ### Before/after example
 
@@ -246,7 +263,6 @@ Uploads succeeded but files never reached the archive.
 
 - Add retry + error propagation to `copy_upload_to_archive`
 - Raise `ArchiveCopyError` on exhausted retries instead of logging and continuing
-- Cover the retry and failure paths in `test_archive_tasks.py`
 ```
 
 ### Self-check (run before presenting)
@@ -261,8 +277,8 @@ Re-read the body one last time. For each sentence ask: "Would a senior engineer 
 
 The PR body is NOT done until:
 1. **Why** section exists with 1-2 sentences plus the optional one-line Root Cause (not a restated diff) - in the large-PR shape, 🚀 Overview fills this role
-2. **Changes** has verb-led bullets (not prose paragraphs) - in the large-PR shape, 📖 Description's numbered steps fill this role
-3. **✅ QA Steps**, when present, has `- [ ]` checkboxes with concrete pre-merge actions; absent when there's no manual check (see QA quality)
+2. **Changes** has verb-led bullets (not prose paragraphs), collapsed in `<details>` when long (see the template); Related Issues, when present, is always collapsed - in the large-PR shape, 📖 Description's numbered steps fill this role
+3. **✅ QA Steps**, when present, has `- [ ]` checkboxes with concrete pre-merge actions; absent when there's no manual check (see QA quality). Every merge prerequisite sits under `#### Merge Order` as its own checkbox
 4. Zero sentences start with "This PR introduces/ensures/implements"
 5. Zero parenthetical asides
 6. No walls of text (max 3 sentences per block)
@@ -271,7 +287,8 @@ The PR body is NOT done until:
 9. Title under 70 chars, Title Case, `<TICKET-ID>: ` prefix when the branch has one
 10. The reply shows the title, the full body as direct text, and the BODY_FILE path
 11. UI text, messages, values, error names, routes and sizes in backticks, never in quotes; every ticket key in the body is a link (`[PROJ-123](<JIRA_URL>/browse/PROJ-123)`)
-12. A `> [!IMPORTANT]` callout only when an existing caller must change something or will start getting an error: it says who and how often, from the ticket or logs, never a guess. Any other behavior change is a Changes bullet. At most one callout per body. A behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
+12. A `> [!IMPORTANT]` callout only when an existing caller must change something or will start getting an error: it says who and how often, from the ticket or logs, never a guess. Any other behavior change is a Changes bullet. At most one callout per body, at most 2 sentences: the detail behind it goes in Changes. A behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
+13. Every PR mention is its bare full URL (see PR references); zero `#N`, `owner/repo#N` or `<repo> N` shorthand
 
 ## Step 2b - Humanize (only with --humanize)
 
@@ -323,6 +340,18 @@ gh pr create --repo $ORG_REPO --base $BASE --head "$HEAD_REF" \
 
 `--draft` implies `--create`. If `--draft`: add `--draft`. If `--reviewers`: add `--reviewer <teams-or-users>`.
 
+**Merge guard.** A body with a `#### Merge Order` gets the repo's do-not-merge label, so the merge button carries a warning and an unchecked box is not the only guard. List the repo's labels on their own, so a failed call is not mistaken for a missing label:
+```bash
+gh api "repos/$ORG_REPO/labels?per_page=100" --paginate --jq '.[].name'
+```
+Non-zero exit → say the label lookup failed and the PR has no merge guard. Otherwise pick the first name matching `do[ _-]?not[ _-]?merge`, case-insensitive, anywhere in the name (`DO NOT MERGE`, `do-not-merge/hold`). No match → say the repo has no do-not-merge label, so only the checklist guards the order. Never create the label: repo labels are shared settings.
+
+After `gh pr create` succeeds, add the label in its own call, so a missing triage right fails the label alone:
+```bash
+gh pr edit "$HEAD_REF" --repo $ORG_REPO --add-label "<that name>"
+```
+On success, say in the reply that whoever merges removes it once every prerequisite is deployed. On failure, show the error and say the PR has no merge guard.
+
 **Default reviewers.** Without `--reviewers` and without `--draft`, read the reviewer list from the local work settings file, and leave yourself out (GitHub refuses a review request from the PR's author):
 ```bash
 jq -r --arg me <GH_USER login> '.reviewers // [] | if type == "string" then split(",") else . end | map(select(type == "string") | gsub("\\s"; "") | select(. != "" and ascii_downcase != ($me | ascii_downcase))) | join(",")' ~/.config/claude-skills/work.json
@@ -348,6 +377,8 @@ git push $FORK_REMOTE HEAD:refs/heads/$BRANCH
 ```bash
 gh pr edit "$HEAD_REF" --repo $ORG_REPO --title "<new-title>" --body-file "$BODY_FILE"
 ```
+
+A new body with a `#### Merge Order` gets the Step 4 merge guard, the same lookup and the same `--add-label` call; adding a label the PR already has is a no-op. Never remove the label: only a person can know every prerequisite is deployed.
 
 ## Guard Rails
 
