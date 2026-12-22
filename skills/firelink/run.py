@@ -26,6 +26,9 @@ MAX_LANES = 3
 MAX_FAILURES_IN_A_ROW = 3
 POLL_SECS = int(os.environ.get('FIRELINK_POLL_SECS', '30'))
 GUARD_SECS = int(os.environ.get('FIRELINK_GUARD_SECS', '300'))
+# A cleanup that freed too little would only run again on the same disk, so it waits out an hour between runs
+CLEANUP_SECS = int(os.environ.get('FIRELINK_CLEANUP_SECS', '3600'))
+CLEANUP_TIMEOUT_SECS = int(os.environ.get('FIRELINK_CLEANUP_TIMEOUT_SECS', '1800'))
 ID_PATTERN = re.compile(r'^(?=.*[A-Za-z0-9])[A-Za-z0-9._-]+$')
 
 
@@ -58,6 +61,7 @@ def load_plan(path):
     plan.setdefault('setup', [])
     plan.setdefault('common', '')
     plan.setdefault('min_free_disk_gb', 40)
+    plan.setdefault('on_low_disk', '')
     plan.setdefault('min_free_mem_gb', 4)
     plan.setdefault('item_timeout_hours', 6)
     plan['disk_path'] = str(Path(plan.get('disk_path') or '/').expanduser())
@@ -80,6 +84,8 @@ def validate(plan):
     for key in ('min_free_disk_gb', 'min_free_mem_gb', 'item_timeout_hours'):
         if isinstance(plan[key], bool) or not isinstance(plan[key], (int, float)) or plan[key] < 0:
             errors.append(f'{key} must be a non-negative number, got {plan[key]!r}')
+    if not isinstance(plan['on_low_disk'], str):
+        errors.append(f'on_low_disk must be a command string, got {plan["on_low_disk"]!r}')
     if not isinstance(plan['setup'], list) or not all(isinstance(c, str) for c in plan['setup']):
         errors.append('setup must be a list of commands')
     if not shutil.which(claude_binary()):
@@ -215,6 +221,7 @@ class Scheduler:
         self.sessions = set()
         self.failures_in_a_row = 0
         self.halted = ''
+        self.cleaned_at = float('-inf')
 
     def stop(self, signum, _frame):
         """Stop starting items and end the running sessions, so a resume never runs one twice."""
@@ -278,6 +285,14 @@ class Scheduler:
 
     def resources_ok(self):
         free_disk = shutil.disk_usage(self.plan['disk_path']).free / 2**30
+        if free_disk < self.plan['min_free_disk_gb'] and self.plan['on_low_disk']:
+            # Every lane checks at once on a start, and only one of them may run the cleanup
+            with self.lock:
+                due = time.monotonic() - self.cleaned_at >= CLEANUP_SECS
+                if due:
+                    self.cleaned_at = time.monotonic()
+            if due:
+                free_disk = self.free_up_disk(free_disk)
         free_mem = available_memory_gb()
         low_mem = free_mem is not None and free_mem < self.plan['min_free_mem_gb']
         if free_disk < self.plan['min_free_disk_gb'] or low_mem:
@@ -286,6 +301,28 @@ class Scheduler:
             time.sleep(GUARD_SECS)
             return False
         return True
+
+    def free_up_disk(self, before):
+        with open(self.run_dir / 'logs' / 'on_low_disk.log', 'a') as out:
+            out.write(f'--- {datetime.now():%Y-%m-%d %H:%M:%S} {self.plan["on_low_disk"]}\n')
+            out.flush()
+            # Its own process group, as a session's: a timeout or stop() then ends everything the command started
+            proc = subprocess.Popen(self.plan['on_low_disk'], shell=True, cwd=self.plan['workdir'], stdin=subprocess.DEVNULL,
+                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            with self.lock:
+                self.sessions.add(proc)
+            try:
+                code = proc.wait(timeout=CLEANUP_TIMEOUT_SECS)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait()
+                code = 'timeout'
+            finally:
+                with self.lock:
+                    self.sessions.discard(proc)
+        after = shutil.disk_usage(self.plan['disk_path']).free / 2**30
+        log(self.run_dir, f'on_low_disk exit={code}, free disk {before:.0f} -> {after:.0f} GB')
+        return after
 
     def run(self, item, lane):
         env = dict(os.environ)

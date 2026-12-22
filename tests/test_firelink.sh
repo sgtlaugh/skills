@@ -59,6 +59,9 @@ assert "a missing claude binary is refused" 1 "$(FIRELINK_CLAUDE=no-such-owl che
 jq '.disk_path = "/no/such/mount"' "$T/bad/plan.json" > "$T/bad/p2" && mv "$T/bad/p2" "$T/bad/plan.json"
 assert "a missing disk_path is refused" 1 "$(check_bad)"
 echo '[{"id":"A-1","prompt":"ITEM=A-1"}]' | plan "$T/bad" 2 0
+jq '.on_low_disk = 7' "$T/bad/plan.json" > "$T/bad/p2" && mv "$T/bad/p2" "$T/bad/plan.json"
+assert "an on_low_disk that is not a command string is refused" 1 "$(check_bad)"
+echo '[{"id":"A-1","prompt":"ITEM=A-1"}]' | plan "$T/bad" 2 0
 jq '.min_free_disk_gb = "lots"' "$T/bad/plan.json" > "$T/bad/p2" && mv "$T/bad/p2" "$T/bad/plan.json"
 assert "a non-number floor is refused" 1 "$(check_bad)"
 
@@ -152,6 +155,46 @@ echo '[{"id":"FULL-9","prompt":"ITEM=FULL-9"}]' | plan "$T/full" 1 999999
 { with_timeout 3 python3 -I "$RUN" start "$T/full/plan.json"; } 2>/dev/null
 assert "nothing runs below the disk floor" 0 "$(grep -c '^start' "$TRACE")"
 assert "the pause is logged" yes "$([ "$(grep -c 'paused: free disk' "$T/full/run.log")" -ge 1 ] && echo yes || echo no)"
+
+# --- on_low_disk: the guard runs it before pausing, once per cooldown, and pauses still when it frees too little ---
+mkdir -p "$T/sweep"
+echo '[{"id":"SWEEP-3","prompt":"ITEM=SWEEP-3"}]' | plan "$T/sweep" 1 999999
+jq --arg c "echo swept owl pellets | tee -a $T/sweeps; exit 4" '.on_low_disk = $c' "$T/sweep/plan.json" > "$T/sweep/p2" && mv "$T/sweep/p2" "$T/sweep/plan.json"
+: > "$TRACE"; : > "$T/sweeps"
+{ with_timeout 4 python3 -I "$RUN" start "$T/sweep/plan.json"; } 2>/dev/null
+assert "the low-disk command runs once per cooldown, not every guard cycle" 1 "$(grep -c swept "$T/sweeps")"
+assert "its exit and the free disk before and after are logged" 1 "$(grep -cE 'on_low_disk exit=4, free disk [0-9]+ -> [0-9]+ GB' "$T/sweep/run.log")"
+assert "its output goes to its own log" 1 "$(grep -c '^swept owl pellets$' "$T/sweep/logs/on_low_disk.log")"
+assert "a cleanup that frees too little leaves the run paused" 0 "$(grep -c '^start' "$TRACE")"
+: > "$T/sweeps"
+{ FIRELINK_CLEANUP_SECS=0 with_timeout 4 python3 -I "$RUN" start "$T/sweep/plan.json"; } 2>/dev/null
+assert "past the cooldown it runs again" yes "$([ "$(grep -c swept "$T/sweeps")" -ge 2 ] && echo yes || echo no)"
+
+# A cleanup that frees enough lets the item start: a 2G file holds the disk 1G under the floor until the cleanup deletes it
+mkdir -p "$T/freed"
+fallocate -l 2G "$T/freed/pellets.bin"
+floor=$(python3 -c "import shutil; print(int(shutil.disk_usage('$T').free / 2**30) + 1)")
+echo '[{"id":"FREED-4","prompt":"ITEM=FREED-4"}]' | plan "$T/freed" 1 "$floor"
+jq --arg c "rm $T/freed/pellets.bin" '.on_low_disk = $c' "$T/freed/plan.json" > "$T/freed/p2" && mv "$T/freed/p2" "$T/freed/plan.json"
+: > "$TRACE"
+{ with_timeout 10 python3 -I "$RUN" start "$T/freed/plan.json"; } 2>/dev/null
+assert "the item starts once the cleanup frees enough" 1 "$(grep -c '^start FREED-4' "$TRACE")"
+assert "no pause follows a cleanup that freed enough" 0 "$(grep -c 'paused:' "$T/freed/run.log")"
+
+# A cleanup past its timeout dies with everything it started, and a stop signal ends a running cleanup
+mkdir -p "$T/slow"
+echo '[{"id":"SLOW-5","prompt":"ITEM=SLOW-5"}]' | plan "$T/slow" 1 999999
+jq --arg c "sleep 30 & echo \$! > $T/slow/child; wait" '.on_low_disk = $c' "$T/slow/plan.json" > "$T/slow/p2" && mv "$T/slow/p2" "$T/slow/plan.json"
+{ FIRELINK_CLEANUP_TIMEOUT_SECS=1 with_timeout 4 python3 -I "$RUN" start "$T/slow/plan.json"; } 2>/dev/null
+assert "a timed-out cleanup's children die with it" no "$(kill -0 "$(cat "$T/slow/child")" 2>/dev/null && echo yes || echo no)"
+assert "the timeout is logged" 1 "$(grep -c 'on_low_disk exit=timeout' "$T/slow/run.log")"
+rm -f "$T/slow/child"
+pid=$(python3 -I "$RUN" launch "$T/slow/plan.json" | sed -n 's/^launched pid \([0-9]*\).*/\1/p')
+for _ in $(seq 1 40); do [ -s "$T/slow/child" ] && break; sleep 0.25; done
+kill -TERM "$pid"
+for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+assert "a stop signal ends the runner mid-cleanup" no "$(kill -0 "$pid" 2>/dev/null && echo yes || echo no)"
+assert "and the cleanup with it" no "$(kill -0 "$(cat "$T/slow/child")" 2>/dev/null && echo yes || echo no)"
 
 # --- launch: detached, and a second launch while it runs is refused ---
 mkdir -p "$T/bg"

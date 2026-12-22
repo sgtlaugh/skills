@@ -59,7 +59,7 @@ Show one table: item, mode, repos, resources, after, and a note column for the p
 
 ```json
 {"dir": "~/.cache/firelink/runs/<name>", "lanes": 2, "workdir": "<a checkout the sessions start in>",
- "min_free_disk_gb": 40, "min_free_mem_gb": 4, "disk_path": "/", "item_timeout_hours": 6,
+ "min_free_disk_gb": 40, "min_free_mem_gb": 4, "disk_path": "/", "item_timeout_hours": 6, "on_low_disk": "<the catalog's disk cleanup command>",
  "setup": ["<a start command for each service the batch uses, safe to rerun>"],
  "common": "<the batch rules below>",
  "resources": {"<shared service>": {}, "<service with lane copies>": {"lane_env": {"<VAR>": "<value with {lane}>"}, "lane_setup": "<cmd, safe to rerun>"}},
@@ -70,6 +70,7 @@ Show one table: item, mode, repos, resources, after, and a note column for the p
    - **`common`, appended to every prompt:** a stop is final for that item ("SKIPPED: needs decision" or "SKIPPED: blocked" with the exact question); never post, resolve a thread, merge or approve; run every skill in the foreground and don't end the turn until the item is finished; plus the catalog's batch rules when it has them (test commands, retry notes, commit rules).
    - **`workdir`:** a checkout under `$WORKSPACE` (`printenv WORKSPACE`), never a worktree a run may delete.
    - **`setup` and `lane_setup` run on every runner start, resumes included, and a non-zero exit stops the run.** Write each so it succeeds when the service is already up: `docker start owl-pg 2>/dev/null || docker run -d --name owl-pg ...`, never a bare `docker run --name` that fails on an existing container.
+   - **`on_low_disk`:** the catalog's **Disk cleanup command** (Global table); leave the key out when it is `none` or missing. It runs while lanes are busy, so it must never delete what a running session uses.
    - **`item_timeout_hours`** (default 6, 0 for none) kills a session that runs past it and counts the item failed, so one hung session can't hold its lane and its services for good.
 2. `python3 -I ~/.claude/skills/firelink/run.py check <plan.json>`: any error stops here, fixed before launch.
 3. Launch it detached so it outlives this session: `python3 -I ~/.claude/skills/firelink/run.py launch <plan.json>` (output in `<run dir>/runner.out`).
@@ -87,6 +88,7 @@ Show one table: item, mode, repos, resources, after, and a note column for the p
 - Three failures in a row stop the run: an expired login or a usage limit fails every session in seconds, and stopping keeps the rest of the batch for a resume.
 - A failed `setup` command stops the run before any item.
 - Before starting an item it checks free disk, and free memory (`/proc/meminfo` on Linux, `vm_stat` on macOS), against the plan's floors, and pauses, logging why, until they recover.
+- Under the disk floor it first runs `on_low_disk`, when the plan has one, at most once an hour: exit code and free disk before and after in `run.log`, its output in `logs/on_low_disk.log`, killed after 30 minutes. It pauses only if the disk is still under the floor.
 - Each item runs `claude -p <prompt> --dangerously-skip-permissions` in `workdir`, its lane's env set, output in `logs/<id>.log`, one result line in `notes.md`.
 - A second runner on the same run dir is refused (a kernel file lock, released when the runner dies).
 

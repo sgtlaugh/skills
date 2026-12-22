@@ -15,6 +15,7 @@ A value still reading `<your ...>` is unfilled and counts as missing, and a tabl
 | Log search skill | `<your log search skill, e.g. /my-logs, or none>` |
 | Data lookup skill | `<your skill that reads live record state, e.g. /my-data, or none>` |
 | VPN probe | `<a URL only reachable on your VPN, e.g. https://vpn-check.acme.internal, or none>` |
+| Disk cleanup command | `<your command that frees disk unattended without touching a running session's files, e.g. bash ~/bin/tidy-disk.sh --apply, or none>` |
 | Spread tags (Sentry) | `<your Sentry tags that answer "one customer or everyone?", e.g. tenant_id, user, region>` |
 | Deploy SHA when a Sentry release is null | `<your source of the deployed commit, e.g. a log field or a deploy dashboard>` |
 
