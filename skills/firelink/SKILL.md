@@ -48,14 +48,15 @@ Lanes share the machine's test services (databases, search clusters, caches). Tw
 - The catalog's **Test isolation** table, when present, lists per repo the shared services its tests use and, for each, how a lane gets its own copy: env vars with `{lane}` in them (a database-name suffix, a cache host per lane) and an optional lane setup command (start that lane's cache container). A service with lane env serves every lane at once; one without serves one lane at a time.
 - With no Test isolation table, each repo with test prerequisites in the catalog's Fixes table is one resource of capacity 1, named after the repo.
 - An `unknown` repo takes every shared resource, so it never overlaps anything.
+- **Build the runner's own commands now, before the stop:** `setup`, each resource's `lane_setup` and `on_low_disk`, by Step 5's rules for each (the Batch start command first, every start command safe to rerun). Step 4 shows them and Step 5 writes them unchanged.
 
 ## Step 4 - Show the plan, then wait
 
-Show one table: item, mode, repos, resources, after, and a note column for the per-item notes. Under it: the lane count, each resource's capacity (`2 at a time`, `1 at a time`), the run dir, and what the run can do on its own (the word the intro describes). Then stop and wait for your go; the plan is the only check before a batch that can open PRs. "go" launches it, a correction re-plans.
+Show one table: item, mode, repos, resources, after, and a note column for the per-item notes. Under it: the lane count, each resource's capacity (`2 at a time`, `1 at a time`), the run dir, the commands the runner runs by itself, word for word (each `setup` command in order, each resource's `lane_setup` and `on_low_disk`; "none" for an empty one), and what the run can do on its own (the word the intro describes). Then stop and wait for your go; the plan is the only check before a batch that can open PRs. "go" launches it, a correction re-plans.
 
 ## Step 5 - Write the plan and launch
 
-1. `mkdir -p ~/.cache/firelink/runs/<name>` and Write `plan.json` there:
+1. `mkdir -p ~/.cache/firelink/runs/<name>` and Write `plan.json` there, its `setup`, `lane_setup` and `on_low_disk` exactly as Step 4 showed them:
 
 ```json
 {"dir": "~/.cache/firelink/runs/<name>", "lanes": 2, "workdir": "<a checkout the sessions start in>",
