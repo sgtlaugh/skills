@@ -97,6 +97,10 @@ Short, clean, scannable. Write like a human talking to a teammate, not a report.
 ### Template
 
 ```markdown
+> [!CAUTION]
+> Do not merge until every PR under Merge Order in QA Steps is merged and deployed.
+<!-- only with a Merge Order, word for word, always the first line -->
+
 **Ticket:** <JIRA_URL>/browse/<TICKET-ID>
 <!-- omit Ticket line entirely if no ticket -->
 
@@ -209,7 +213,7 @@ PR descriptions should look clean on GitHub:
 
 **Include QA only when a reviewer can do something before merge** - hit an endpoint, click a UI flow, run a migration against a copy. Pure refactors, test-only, CI, docs and config-only PRs get no checks; a padded QA list is WRONG. A merge prerequisite still gets its QA section, whatever the PR type.
 
-**A PR that needs another PR merged or deployed first** opens its QA Steps with a `#### Merge Order` sub-heading, one checkbox per prerequisite: `- [ ] https://github.com/acme/billing-api/pull/2965 is merged and deployed`. Each line is the link plus at most 8 words; why the order matters belongs in Changes. Find each sibling PR with `gh search prs '"<KEY>"' --owner <org>`, and use a branch name only when no PR exists yet. A PR that merges after this one is not a prerequisite: it goes under Related Issues. The remaining checks follow under `#### Checks`.
+**A PR that needs another PR merged or deployed first** opens its QA Steps with a `#### Merge Order` sub-heading, one checkbox per prerequisite: `- [ ] https://github.com/acme/billing-api/pull/2965 is merged and deployed`. Each line is the link plus at most 8 words; why the order matters belongs in Changes. Find each sibling PR with `gh search prs '"<KEY>"' --owner <org>`, and use a branch name only when no PR exists yet. A PR that merges after this one is not a prerequisite: it goes under Related Issues. The remaining checks follow under `#### Checks`. A body with a Merge Order opens with the template's `[!CAUTION]` banner, word for word, so the warning reads the same on every PR and sits above the fold.
 
 Each QA item names a concrete action + expected result. "Verify it works" is NOT a QA item. Never include running tests as a QA step - tests are covered by CI. Never include post-deploy items ("watch Sentry after release", "monitor error rate") - those aren't reviewer actions.
 
@@ -278,7 +282,7 @@ Re-read the body one last time. For each sentence ask: "Would a senior engineer 
 The PR body is NOT done until:
 1. **Why** section exists with 1-2 sentences plus the optional one-line Root Cause (not a restated diff) - in the large-PR shape, 🚀 Overview fills this role
 2. **Changes** has verb-led bullets (not prose paragraphs), collapsed in `<details>` when long (see the template); Related Issues, when present, is always collapsed - in the large-PR shape, 📖 Description's numbered steps fill this role
-3. **✅ QA Steps**, when present, has `- [ ]` checkboxes with concrete pre-merge actions; absent when there's no manual check (see QA quality). Every merge prerequisite sits under `#### Merge Order` as its own checkbox
+3. **✅ QA Steps**, when present, has `- [ ]` checkboxes with concrete pre-merge actions; absent when there's no manual check (see QA quality). Every merge prerequisite sits under `#### Merge Order` as its own checkbox, and the body opens with the merge-order `[!CAUTION]` banner
 4. Zero sentences start with "This PR introduces/ensures/implements"
 5. Zero parenthetical asides
 6. No walls of text (max 3 sentences per block)
@@ -287,7 +291,7 @@ The PR body is NOT done until:
 9. Title under 70 chars, Title Case, `<TICKET-ID>: ` prefix when the branch has one
 10. The reply shows the title, the full body as direct text, and the BODY_FILE path
 11. UI text, messages, values, error names, routes and sizes in backticks, never in quotes; every ticket key in the body is a link (`[PROJ-123](<JIRA_URL>/browse/PROJ-123)`)
-12. A `> [!IMPORTANT]` callout only when an existing caller must change something or will start getting an error: it says who and how often, from the ticket or logs, never a guess. Any other behavior change is a Changes bullet. At most one callout per body, at most 2 sentences: the detail behind it goes in Changes. A behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
+12. A `> [!IMPORTANT]` callout only when an existing caller must change something or will start getting an error: it says who and how often, from the ticket or logs, never a guess. Any other behavior change is a Changes bullet. At most one callout per body besides the merge-order `[!CAUTION]` banner, of any type (`[!NOTE]`, `[!IMPORTANT]`, `[!TIP]`), at most 2 sentences: the detail behind it goes in Changes. A behavior change with a few distinct inputs may show them as an `Input | Before | After` table instead of bullets
 13. Every PR mention is its bare full URL (see PR references); zero `#N`, `owner/repo#N` or `<repo> N` shorthand
 
 ## Step 2b - Humanize (only with --humanize)
