@@ -5,7 +5,7 @@ REPO="$DIR/.."
 SCRIPT="$REPO/skills/kiln/check-refs.py"
 ROOT=$(mktemp -d)
 trap 'rm -rf "$ROOT"' EXIT
-pass=0; fail=0
+pass=0; fail=0 cases=0
 
 mkdir -p "$ROOT/owl/references" "$ROOT/jury" "$ROOT/gadfly"
 printf '#!/usr/bin/env bash\ncase "$1" in --hoot) ;; --wing=*) ;; esac\n' > "$ROOT/owl/hoot.sh"
@@ -17,7 +17,8 @@ printf -- '---\nname: gadfly\n---\n/gadfly <spec> --prd <prd>\n' > "$ROOT/gadfly
 # check <desc> <expected exit> <needle or ""> <markdown>
 check() {
     local desc="$1" expected="$2" needle="$3" md out rc
-    md=$(mktemp "$ROOT/case-XXXX.md")
+    # A counter: BSD mktemp keeps X's before a suffix literal, so each case after the first collided on macOS
+    cases=$((cases + 1)); md="$ROOT/case-$cases.md"
     printf '%s\n' "$4" > "$md"
     out=$(python3 "$SCRIPT" --root "$ROOT" "$md" 2>&1); rc=$?
     if [ "$rc" = "$expected" ] && { [ -z "$needle" ] || grep -qF -- "$needle" <<<"$out"; }; then
