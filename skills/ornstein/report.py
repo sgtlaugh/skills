@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""report.py <round dir>: the round's PRs grouped by verdict, with what happened to gough's pending comments.
+
+Reads summary.json (gen.py) and the dumps for each PR's title and author. Approve splits by whether any comment
+is left to post. Held PRs need you before anything is submitted.
+"""
+import json, os, re, sys
+
+GROUPS = (('REQUEST_CHANGES', 'Request changes'), ('COMMENT', 'Comment'), ('APPROVE_WITH', 'Approve with comments'),
+          ('APPROVE', 'Approve'), ('HOLD', 'Held for you'))
+
+
+def title(w, key):
+    owner, rest = key.split('/', 1)
+    repo, n = rest.split('#')
+    try:
+        head = open(f'{w}/{owner}_{repo}-{n}.txt').read().split('\n', 3)[2]
+        m = re.match(r'### \S+ (.*) by (\S+) head=', head)
+        return (m.group(1), m.group(2)) if m else ('', '')
+    except OSError:
+        return '', ''
+
+
+def counts(s):
+    gough = f"kept {s['kept']} · edited {s['edited']} · deleted {s['deleted']}"
+    if s['notes_deleted']:
+        gough += f" (+{s['notes_deleted']} gough note{'s' if s['notes_deleted'] > 1 else ''})"
+    added = []
+    if s['new']:
+        added.append(f"{s['new']} new" + (f" ({s['nits']} nit{'s' if s['nits'] > 1 else ''})" if s['nits'] else ''))
+    if s['replies']:
+        added.append(f"{s['replies']} repl{'ies' if s['replies'] > 1 else 'y'}")
+    return gough, ', '.join(added) or '-'
+
+
+def main():
+    w = os.path.abspath(os.path.expanduser(sys.argv[1]))
+    summary = json.load(open(f'{w}/summary.json'))
+    groups = {g: [] for g, _ in GROUPS}
+    for s in summary:
+        left = s['kept'] + s['edited'] + s['new'] + s['replies']
+        g = s['verdict'] if s['verdict'] in ('REQUEST_CHANGES', 'COMMENT', 'APPROVE') else 'HOLD'
+        groups['APPROVE_WITH' if g == 'APPROVE' and left else g].append(s)
+    print(f'## ornstein - {os.path.basename(w)}: {len(summary)} PRs\n')
+    for g, label in GROUPS:
+        if not groups[g]:
+            continue
+        print(f'### {label} ({len(groups[g])})\n')
+        print("| PR | Gough's comments | Added | Why |")
+        print('|---|---|---|---|')
+        for s in groups[g]:
+            t, author = title(w, s['pr'])
+            repo, n = s['pr'].split('#')
+            gough, added = counts(s)
+            note = ' (review rebuilt at head)' if s.get('rebuilt') else ''
+            print(f"| [{s['pr']}](https://github.com/{repo}/pull/{n}) {t} by {author} | {gough}{note} | {added} | {s['reason']} |")
+        print()
+    tot = {k: sum(s[k] for s in summary) for k in ('kept', 'edited', 'deleted', 'notes_deleted', 'new', 'nits', 'replies')}
+    print(f"**Gough's comments:** {tot['kept']} kept, {tot['edited']} edited, {tot['deleted']} deleted, plus {tot['notes_deleted']} gough notes removed. "
+          f"**Added:** {tot['new']} new ({tot['nits']} nits), {tot['replies']} replies.")
+
+
+if __name__ == '__main__':
+    main()
