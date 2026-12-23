@@ -172,7 +172,7 @@ assert "past the cooldown it runs again" yes "$([ "$(grep -c swept "$T/sweeps")"
 
 # A cleanup that frees enough lets the item start: a 2G file holds the disk 1G under the floor until the cleanup deletes it
 mkdir -p "$T/freed"
-fallocate -l 2G "$T/freed/pellets.bin"
+dd if=/dev/zero of="$T/freed/pellets.bin" bs=1048576 count=2048 2>/dev/null
 floor=$(python3 -c "import shutil; print(int(shutil.disk_usage('$T').free / 2**30) + 1)")
 echo '[{"id":"FREED-4","prompt":"ITEM=FREED-4"}]' | plan "$T/freed" 1 "$floor"
 jq --arg c "rm $T/freed/pellets.bin" '.on_low_disk = $c' "$T/freed/plan.json" > "$T/freed/p2" && mv "$T/freed/p2" "$T/freed/plan.json"
