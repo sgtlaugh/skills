@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """report.py <round dir>: the round's PRs grouped by verdict, with what happened to gough's pending comments.
 
-Reads summary.json (gen.py) and the dumps for each PR's title and author. Approve splits by whether any comment
-is left to post. Held PRs need you before anything is submitted.
+Reads summary.json (gen.py), verify.json (verify.py: whether the edits landed) and the dumps for each PR's title
+and author. Approve splits by whether any comment is left to post. Held PRs need you before anything is submitted.
 """
 import json, os, re, sys
 
@@ -36,6 +36,7 @@ def counts(s):
 def main():
     w = os.path.abspath(os.path.expanduser(sys.argv[1]))
     summary = json.load(open(f'{w}/summary.json'))
+    landed = json.load(open(f'{w}/verify.json')) if os.path.exists(f'{w}/verify.json') else {}
     groups = {g: [] for g, _ in GROUPS}
     for s in summary:
         left = s['kept'] + s['edited'] + s['new'] + s['replies']
@@ -46,15 +47,17 @@ def main():
         if not groups[g]:
             continue
         print(f'### {label} ({len(groups[g])})\n')
-        print("| PR | Gough's comments | Added | Why |")
-        print('|---|---|---|---|')
+        print("| PR | Gough's comments | Added | Applied | Why |")
+        print('|---|---|---|---|---|')
         for s in groups[g]:
             t, author = title(w, s['pr'])
             repo, n = s['pr'].split('#')
             gough, added = counts(s)
             note = ' (review rebuilt at head)' if s.get('rebuilt') else ''
             who = f' {t} by {author}' if t and author else ''
-            print(f"| [{s['pr']}](https://github.com/{repo}/pull/{n}){who} | {gough}{note} | {added} | {s['reason']} |")
+            applied = landed.get(s['pr'], 'not run')
+            applied = 'yes' if applied == 'ok' else applied if applied == 'not run' else f'FAILED: {applied}'
+            print(f"| [{s['pr']}](https://github.com/{repo}/pull/{n}){who} | {gough}{note} | {added} | {applied} | {s['reason']} |")
         print()
     tot = {k: sum(s[k] for s in summary) for k in ('kept', 'edited', 'deleted', 'notes_deleted', 'new', 'nits', 'replies')}
     many = lambda n, one, more: f'{n} {one if n == 1 else more}'

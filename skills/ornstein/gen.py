@@ -7,7 +7,8 @@ plan.json: {"prs": [{"pr": "owner/repo#N", "verdict": "APPROVE|COMMENT|REQUEST_C
   "replies": [thread's first comment id]}]}
 Drafts: drafts/<owner>_<repo>-<N>/<pending comment id>.md (a rewrite), <draft>.md (an add), reply-<id>.md (a reply).
 Every draft the fix script would post must pass voice-gate.sh first (a comment as a lead plus a collapsed evidence
-block, a reply short); one failure writes nothing. Writes fix-<round>.sh (edits the pending reviews, submits none),
+block, a reply short); one failure writes nothing. Writes fix-<round>.sh (edits the pending reviews one PR at a time
+under gough's lock for it, stamping each review body with <!-- ornstein:<round> -->, and submits none),
 submit-<round>.sh (one line per verdict, HOLD commented out), summary.json (what happened to each pending comment)
 and crossrefs.txt (drafts citing another PR). A rebuild's kept comment with no draft is re-added as it was.
 """
@@ -23,8 +24,25 @@ GATE = os.path.join(HERE, '..', 'humanize', 'voice-gate.sh')
 q = shlex.quote
 
 FIX_HEADER = r'''#!/usr/bin/env bash
-# Edits your pending reviews. Submits none of them.
-set -euo pipefail
+# Edits your pending reviews, one PR at a time under gough's lock for it. Submits none of them.
+set -uo pipefail
+failed=0
+GOUGH_LOCKS="${GOUGH_STATE:-$HOME/.local/state/gough}/locks"
+apply() {  # apply <owner/repo#N> <function>: that PR's edits in a subshell that stops at its first error
+  local rc
+  echo "$1"
+  (
+    # Gough edits its own drafts too (a refresh after a push): the same lock keeps the two off one draft
+    if [ -d "${GOUGH_LOCKS%/locks}" ] && command -v flock >/dev/null; then
+      mkdir -p "$GOUGH_LOCKS"; exec 9>"$GOUGH_LOCKS/pr-$(tr '/#' '__' <<<"$1")"
+      flock -w 600 9 || { echo "  skipped: gough held this PR's draft for 10 minutes"; exit 3; }
+    fi
+    set -e
+    "$2"
+  )
+  rc=$?
+  [ "$rc" -eq 0 ] || { echo "  FAILED (exit $rc): verify.py shows what landed"; failed=$((failed + 1)); }
+}
 del() { gh api -X DELETE "repos/$1/pulls/comments/$2" >/dev/null && echo "  deleted $2"; }
 discard() { gh api -X DELETE "repos/$1/pulls/$2/reviews/$3" >/dev/null && echo "  discarded pending review $3"; }
 update() {
@@ -39,11 +57,11 @@ mutation($id:ID!,$body:String!){updatePullRequestReview(input:{pullRequestReview
 }
 add() {  # add <review node id> <path> <line> <body file> [start line]
   if [ -n "${5:-}" ]; then
-    gh api graphql -F body=@"$4" -F path="$2" -F line="$3" -F start="$5" -f query='
+    gh api graphql -F body=@"$4" -f path="$2" -F line="$3" -F start="$5" -f query='
 mutation($body:String!,$path:String!,$line:Int!,$start:Int!){addPullRequestReviewThread(input:{pullRequestReviewId:"'"$1"'",path:$path,line:$line,side:RIGHT,startLine:$start,startSide:RIGHT,body:$body}){thread{id}}}' \
       --jq '"  added on '"$2:$5-$3"'"'
   else
-    gh api graphql -F body=@"$4" -F path="$2" -F line="$3" -f query='
+    gh api graphql -F body=@"$4" -f path="$2" -F line="$3" -f query='
 mutation($body:String!,$path:String!,$line:Int!){addPullRequestReviewThread(input:{pullRequestReviewId:"'"$1"'",path:$path,line:$line,side:RIGHT,body:$body}){thread{id}}}' \
       --jq '"  added on '"$2:$3"'"'
   fi
@@ -133,27 +151,31 @@ def thread_id(key, first):
 
 def build(w, plan):
     out, summary = [FIX_HEADER.replace('FRESH_PY', FRESH)], []
-    for p in plan['prs']:
+    stamp = f'<!-- ornstein:{os.path.basename(w)} -->'
+    for k, p in enumerate(plan['prs']):
         key, repo, n = p['pr'], p['pr'].split('#')[0], p['pr'].split('#')[1]
         head, prnode, rid, rnode, rsha, body, cm = info(w, key)
         drafts = f'{w}/drafts/{slug(key)}'
         os.makedirs(drafts, exist_ok=True)
-        # The submit script posts the review body, so it is reset to gough's marker or emptied: points belong inline
-        marker_text = f'<!-- gough:{head} -->' if '<!-- gough:' in body else ''
+        # The submit script posts the review body, so it holds only markers, and points belong inline. The stamp tells
+        # gough this draft was checked and is yours now, so its refresh after a push leaves it alone
+        marker_text = (f'<!-- gough:{head} -->\n' if '<!-- gough:' in body else '') + stamp
         marker = f'{drafts}/marker.md'
         open(marker, 'w').write(marker_text)
         s = {'pr': key, 'verdict': p.get('verdict', 'HOLD'), 'reason': p.get('reason', ''), 'kept': 0, 'edited': 0, 'deleted': 0,
              'notes_deleted': 0, 'new': 0, 'nits': 0, 'replies': len(p.get('replies', [])), 'rebuilt': bool(p.get('rebuild'))}
-        out.append(f'echo "{key}"')
+        fn, out_all, out = f'pr_{k + 1}', out, []
         if p.get('discard'):
             out.append(f'discard {q(repo)} {n} {rid}')
             for i, (_, text) in cm.items():
                 s['notes_deleted' if NOTE.search(text) else 'deleted'] += 1
             summary.append(s)
+            out_all += [f'{fn}() {{'] + [f'  {line}' for line in out] + ['}', f'apply {q(key)} {fn}']
+            out = out_all
             continue
         froms = {a['from']: a for a in p.get('adds', []) if a.get('from')}
         if p.get('rebuild'):
-            out.append(f'R=$(rebuild {q(repo)} {n} {rid} {q(prnode)} {head} {q(marker)}) && echo "  rebuilt at {head[:7]}"')
+            out += [f'R=$(rebuild {q(repo)} {n} {rid} {q(prnode)} {head} {q(marker)})', f'echo "  rebuilt at {head[:7]}"']
             rn = '"$R"'
             for i, (_, text) in cm.items():
                 if i in froms:
@@ -200,6 +222,9 @@ def build(w, plan):
             reply_file = q(f'{drafts}/reply-{first}.md')
             out.append(f"reply {review} {q(thread_id(key, int(first)))} {reply_file} {q(key)} {int(first)} {q(dumped_at(w, key))}")
         summary.append(s)
+        out_all += [f'{fn}() {{'] + [f'  {line}' for line in out] + ['}', f'apply {q(key)} {fn}']
+        out = out_all
+    out.append('[ "$failed" -eq 0 ] || { echo "$failed PR(s) failed"; exit 1; }')
     return out, summary
 
 
@@ -236,8 +261,8 @@ def cross_refs(fix):
 def gate(fix):
     """The drafts the fix script posts that fail the voice gate, each with what the gate said."""
     bad = []
-    for line in fix:
-        for t in shlex.split(line, comments=False) if line and not line.startswith(('#', 'R=', 'echo')) else []:
+    for line in (x.strip() for x in fix):
+        for t in shlex.split(line, comments=False) if line and not line.startswith(('#', 'R=', 'echo', 'apply')) else []:
             if '/drafts/' not in t or not t.endswith('.md') or t.endswith('marker.md'):
                 continue
             flags = ['--max-chars', '200', '--max-sentences', '2'] if os.path.basename(t).startswith('reply-') else \

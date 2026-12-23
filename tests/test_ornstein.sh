@@ -117,15 +117,24 @@ jq -n '{prs: [{pr: "acme/owl#1", verdict: "COMMENT", reason: "the retry can doub
 (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null); rc=$?
 F="$T/round/fix-round.sh"
 assert "the fix script deletes the gough note, rewrites only the changed comment, resets the body to the marker" "0:1:1:0:1" \
-    "$rc:$(grep -c '^del acme/owl 102$' "$F"):$(grep -c "^update PRRC_b $T/round/drafts/acme_owl-1/101.md$" "$F"):$(grep -c '^update PRRC_a' "$F"):$(grep -c "^body PRR_mine $T/round/drafts/acme_owl-1/marker.md$" "$F")"
+    "$rc:$(grep -c '^  del acme/owl 102$' "$F"):$(grep -c "^  update PRRC_b $T/round/drafts/acme_owl-1/101.md$" "$F"):$(grep -c '^  update PRRC_a' "$F"):$(grep -c "^  body PRR_mine $T/round/drafts/acme_owl-1/marker.md$" "$F")"
 assert "it adds the nit on its line and replies on the thread with the freshness args" "1:1" \
-    "$(grep -c "^add PRR_mine owl.py 30 $T/round/drafts/acme_owl-1/new-1.md$" "$F"):$(grep -cF "reply PRR_mine PRRT_900 $T/round/drafts/acme_owl-1/reply-900.md 'acme/owl#1' 900 $first" "$F")"
-assert "the marker holds the PR head, and the fix script never submits" "<!-- gough:$HEAD -->:0" \
-    "$(cat "$T/round/drafts/acme_owl-1/marker.md"):$(grep -c '/events' "$F")"
+    "$(grep -c "^  add PRR_mine owl.py 30 $T/round/drafts/acme_owl-1/new-1.md$" "$F"):$(grep -cF "  reply PRR_mine PRRT_900 $T/round/drafts/acme_owl-1/reply-900.md 'acme/owl#1' 900 $first" "$F")"
+assert "the body becomes gough's marker plus the round's stamp, and the fix script never submits" "<!-- gough:$HEAD -->|<!-- ornstein:round -->:0" \
+    "$(paste -sd'|' - < "$T/round/drafts/acme_owl-1/marker.md"):$(grep -c '/events' "$F")"
 assert "summary counts kept, edited, deleted, the gough note apart, a new nit and a reply" "1:1:0:1:1:1:1" \
     "$(jq -r '.[0] | [.kept, .edited, .deleted, .notes_deleted, .new, .nits, .replies] | map(tostring) | join(":")' "$T/round/summary.json")"
 assert "the submit script files the PR under its verdict" "1" "$(sed -n '/^# Comment$/,/^$/p' "$T/round/submit-round.sh" | grep -c '^submit acme/owl 1 COMMENT$')"
 bash -n "$F" && bash -n "$T/round/submit-round.sh"; assert "both scripts parse" "0" "$?"
+assert "each PR's edits run as their own function through apply, and the script ends on the failure count" "1:1:1" \
+    "$(grep -c '^pr_1() {$' "$F"):$(grep -c "^apply 'acme/owl#1' pr_1$" "$F"):$(grep -c '^\[ "\$failed" -eq 0 \]' "$F")"
+iso=$(GOUGH_STATE="$GOUGH_STATE" bash -c 'source <(sed -n "/^failed=0$/,/^}$/p" "$1"); pr_bad() { false; echo after; }; pr_ok() { echo did; }
+    apply a/b#1 pr_bad; apply a/b#2 pr_ok; echo "failed=$failed"' _ "$F" 2>&1)
+assert "a PR that fails stops at its first error and leaves the next PR to run" "0:1:1:failed=1" \
+    "$(grep -c '^after$' <<<"$iso"):$(grep -c 'FAILED (exit 1)' <<<"$iso"):$(grep -c '^did$' <<<"$iso"):$(tail -1 <<<"$iso")"
+if command -v flock >/dev/null; then
+    assert "it takes gough's lock for the PR, by the file name gough uses" "1" "$([ -e "$GOUGH_STATE/locks/pr-a_b_2" ] && echo 1)"
+fi
 cp "$F" "$T/fix.ok"; printf 'Long dash here \xe2\x80\x94 and more.\n' > "$T/round/drafts/acme_owl-1/new-1.md"
 err=$(cd "$T" && python3 -B "$O/gen.py" "$T/round" 2>&1); rc=$?
 assert "a draft that fails the voice gate stops gen, names the file and the gate's reason, and writes no script" "1:1:1:same" \
@@ -133,7 +142,7 @@ assert "a draft that fails the voice gate stops gen, names the file and the gate
 echo '**Minor nit:** `perch_cuont` is misspelled.' > "$T/round/drafts/acme_owl-1/new-1.md"
 jq '.prs[0].adds[0].path = "docs/owl notes $(touch pwned).md"' "$T/round/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/round/plan.json"
 (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null)
-assert "an agent-written path is quoted, so a space or a \$( ) stays one inert argument" "1" "$(grep -cF "add PRR_mine 'docs/owl notes \$(touch pwned).md' 30 " "$F")"
+assert "an agent-written path is quoted, so a space or a \$( ) stays one inert argument" "1" "$(grep -cF "  add PRR_mine 'docs/owl notes \$(touch pwned).md' 30 " "$F")"
 jq '.prs[0].adds[0].path = "owl.py"' "$T/round/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/round/plan.json"
 jq '.prs[0].verdict = "HOLD" | .prs[0].reason = "could not run the migration\nrm -rf ~"' "$T/round/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/round/plan.json"
 (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null)
@@ -143,7 +152,7 @@ rm "$T/round/drafts/acme_owl-1/100.md"
 jq '.prs[0] += {rebuild: true, adds: [{draft: "101", path: "owl.py", line: 22, start: 20, from: 101}, {draft: "100", path: "owl.py", line: 14, from: 100}]} | .prs[0].delete = [] | .prs[0].replies = []' "$T/round/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/round/plan.json"
 (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null)
 assert "a rebuild recreates the review at head and re-adds what it keeps, a kept comment with no draft as it was" "1:1:1:1:1:1:Swallowed timeout." \
-    "$(grep -c "^R=\$(rebuild acme/owl 1 11 PR_kwOwl1 $HEAD " "$F"):$(grep -c '^add "$R" owl.py 22 .*101.md 20$' "$F"):$(jq -r '.[0].edited' "$T/round/summary.json"):$(jq -r '.[0].kept' "$T/round/summary.json"):$(jq -r '.[0].notes_deleted' "$T/round/summary.json"):$(jq -r '.[0].rebuilt' "$T/round/summary.json" | grep -c true):$(cat "$T/round/drafts/acme_owl-1/100.md")"
+    "$(grep -c "^  R=\$(rebuild acme/owl 1 11 PR_kwOwl1 $HEAD " "$F"):$(grep -c '^  add "$R" owl.py 22 .*101.md 20$' "$F"):$(jq -r '.[0].edited' "$T/round/summary.json"):$(jq -r '.[0].kept' "$T/round/summary.json"):$(jq -r '.[0].notes_deleted' "$T/round/summary.json"):$(jq -r '.[0].rebuilt' "$T/round/summary.json" | grep -c true):$(cat "$T/round/drafts/acme_owl-1/100.md")"
 cp "$D" "$T/d.bak"; sed -i.x "s/^review 11 node=PRR_mine commit=$HEAD/review 11 node=PRR_mine commit=0ldc0mmit/" "$D"
 jq '.prs[0].rebuild = false' "$T/round/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/round/plan.json"
 err=$(cd "$T" && python3 -B "$O/gen.py" "$T/round" 2>&1); rc=$?
@@ -152,8 +161,8 @@ cp "$T/d.bak" "$D"
 sed -i.x 's/^<!-- gough:old -->$/A summary of your own./' "$D"; sed -i.x '/^Summary that never reaches the author.$/d' "$D"
 jq '.prs[0].rebuild = false | .prs[0].adds = [] | .prs[0].delete = [102]' "$T/round/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/round/plan.json"
 (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null)
-assert "a review body of your own is emptied too, since the submit script posts it" "1:0" \
-    "$(grep -c '^body PRR_mine ' "$F"):$(wc -c < "$T/round/drafts/acme_owl-1/marker.md" | tr -d ' ')"
+assert "a review body of your own is replaced by the stamp alone, since the submit script posts the body" "1:<!-- ornstein:round -->" \
+    "$(grep -c '^  body PRR_mine ' "$F"):$(cat "$T/round/drafts/acme_owl-1/marker.md")"
 cp "$T/d.bak" "$D"
 
 echo "=== report.py ==="
@@ -166,20 +175,41 @@ assert "a PR with no dump shows its link alone, with no dangling by" "1" "$(grep
 assert "PRs fall under request changes, approve with comments, approve and held, in that order" "Request changes (1)|Approve with comments (1)|Approve (1)|Held for you (1)" \
     "$(grep '^### ' <<<"$r" | sed 's/^### //' | paste -sd'|' -)"
 assert "each row links the PR, its title and author, and counts gough's comments and what was added" "1:1" \
-    "$(grep -c '^| \[acme/owl#1\](https://github.com/acme/owl/pull/1) Count the owls by hoothoot | kept 1 · edited 2 · deleted 1 (+1 gough note) | 1 new (1 nit) | the retry double-counts |$' <<<"$r"):$(grep -c 'kept 1 · edited 0 · deleted 0 (review rebuilt at head) | 1 reply |' <<<"$r")"
+    "$(grep -c '^| \[acme/owl#1\](https://github.com/acme/owl/pull/1) Count the owls by hoothoot | kept 1 · edited 2 · deleted 1 (+1 gough note) | 1 new (1 nit) | not run | the retry double-counts |$' <<<"$r"):$(grep -c 'kept 1 · edited 0 · deleted 0 (review rebuilt at head) | 1 reply |' <<<"$r")"
 assert "the totals close the report in plain singular and plural, with no em dash anywhere" "1:0" "$(grep -c "^\*\*Gough's comments:\*\* 2 kept, 2 edited, 3 deleted, plus 1 gough note removed. \*\*Added:\*\* 2 new (2 nits), 1 reply.$" <<<"$r"):$(grep -c $'\xe2\x80\x94' <<<"$r")"
 
 echo "=== verify.py ==="
 jq -n '{prs: [{pr: "acme/owl#1"}, {pr: "acme/owl#2"}, {pr: "acme/owl#5", discard: true}]}' > "$T/round/plan.json"
 jq -n '[{pr: "acme/owl#1", kept: 1, edited: 0, new: 0, replies: 0}, {pr: "acme/owl#2", kept: 1, edited: 1, new: 1, replies: 0}]' > "$T/round/summary.json"
-pend 11 "$HEAD" "<!-- gough:$HEAD -->" '["Clean comment."]' | jq '.data.repository.pullRequest.headRefOid as $h | .' > "$S/graphql-owl-1.json"
+pend 11 "$HEAD" "<!-- gough:$HEAD -->
+<!-- ornstein:round -->" '["Clean comment."]' > "$S/graphql-owl-1.json"
 pend 22 "0ldc0mmit" "<!-- gough:$HEAD -->\nleft-over summary" '["Has a dash \u2014 here.", "> **gough** - Delete this comment before you submit."]' > "$S/graphql-owl-2.json"
 : > "$T/known2.txt"
 out=$(python3 -B "$O/verify.py" "$T/round" --known "$T/known2.txt"); rc=$?
 assert "a clean review passes and is recorded; one off head, with a note, a dash and a body fails with every reason" "1:ok   acme/owl#1 review 11:11" \
     "$rc:$(grep '^ok' <<<"$out"):$(cat "$T/known2.txt")"
 assert "the failure names each problem, the plan's comment count among them, and a discarded PR is not checked" "1:1:1:1:1:0" \
-    "$(grep -c '2 pending comments, the plan left 3' <<<"$out"):$(grep -c 'FAIL acme/owl#2: on 0ldc0mm, head is a1b2c3d' <<<"$out"):$(grep -c 'em dash in 100' <<<"$out"):$(grep -c 'gough note left in 101' <<<"$out"):$(grep -c 'review body holds more than the marker' <<<"$out"):$(grep -c 'owl#5' <<<"$out")"
+    "$(grep -c '2 pending comments, the plan left 3' <<<"$out"):$(grep -c 'FAIL acme/owl#2: on 0ldc0mm, head is a1b2c3d' <<<"$out"):$(grep -c 'em dash in 100' <<<"$out"):$(grep -c 'gough note left in 101' <<<"$out"):$(grep -c 'no ornstein stamp in the review body' <<<"$out"):$(grep -c 'owl#5' <<<"$out")"
+r=$(python3 -B "$O/report.py" "$T/round" 2>/dev/null || true)
+assert "verify.json records each PR's result for the report" "ok:1" \
+    "$(jq -r '.["acme/owl#1"]' "$T/round/verify.json"):$(jq -r '.["acme/owl#2"]' "$T/round/verify.json" | grep -c 'no ornstein stamp')"
+
+jq -n '[{pr: "acme/owl#1", verdict: "APPROVE", reason: "clean", kept: 1, edited: 0, deleted: 0, notes_deleted: 0, new: 0, nits: 0, replies: 0, rebuilt: false},
+    {pr: "acme/owl#2", verdict: "COMMENT", reason: "one ask", kept: 1, edited: 1, deleted: 0, notes_deleted: 0, new: 1, nits: 0, replies: 0, rebuilt: false}]' > "$T/round/summary.json"
+r=$(python3 -B "$O/report.py" "$T/round")
+assert "after verify the report says which PRs' edits landed and why one did not" "1:1" \
+    "$(grep -c '^| \[acme/owl#1\].* | yes | clean |$' <<<"$r"):$(grep -c '^| \[acme/owl#2\].* | FAILED: .*no ornstein stamp.* | one ask |$' <<<"$r")"
+
+echo "=== undo.py ==="
+jq -n '{prs: [{pr: "acme/owl#1"}]}' > "$T/round/plan.json"
+jq -n '{data: {repository: {pullRequest: {reviews: {nodes: [{id: "PRR_mine", author: {login: "owl"}, body: "<!-- gough:x -->\n<!-- ornstein:round -->",
+    comments: {nodes: [{id: "PRRC_a", databaseId: 100, body: "A rewrite of the timeout comment."}, {id: "PRRC_new", databaseId: 103, body: "Added by the round."}]}}]}}}}}' > "$S/graphql-owl-1.json"
+sed -i.x 's/^\[102\] node=PRRC_c owl.py:-30 orig=30 outdated=False origCommit=a1b2c3d reply_to=-$/[102] node=PRRC_c owl.py:-30 orig=30 outdated=False origCommit=a1b2c3d reply_to=900/' "$D"
+: > "$S/gh.log"; out=$(python3 -B "$O/undo.py" "$T/round" 2>&1); rc=$?
+assert "undo removes what the round added, restores a rewrite and the body, and re-adds a deleted comment at its line" "1:1:1:1" \
+    "$(grep -c 'DELETE repos/acme/owl/pulls/comments/103' "$S/gh.log"):$(grep -c 'id=PRRC_a -f body=Swallowed timeout\.' "$S/gh.log"):$(grep -c 'path=owl.py -F line=20' "$S/gh.log"):$(grep -c 'updatePullRequestReview(' "$S/gh.log")"
+assert "a reply it cannot re-add is named for you, and the run says it left work" "1:1" \
+    "$rc:$(grep -c '^by hand: acme/owl#1: comment 102 on owl.py (a reply) cannot be re-added' <<<"$out")"
 
 echo ""
 echo "Results: $pass passed, $fail failed"
