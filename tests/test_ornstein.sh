@@ -162,11 +162,12 @@ jq -n '[{pr: "acme/owl#1", verdict: "REQUEST_CHANGES", reason: "the retry double
     {pr: "acme/owl#3", verdict: "APPROVE", reason: "one nit", kept: 0, edited: 0, deleted: 0, notes_deleted: 0, new: 1, nits: 1, replies: 0, rebuilt: false},
     {pr: "acme/owl#4", verdict: "HOLD", reason: "could not verify the cache claim", kept: 1, edited: 0, deleted: 0, notes_deleted: 0, new: 0, nits: 0, replies: 1, rebuilt: true}]' > "$T/round/summary.json"
 r=$(python3 -B "$O/report.py" "$T/round")
+assert "a PR with no dump shows its link alone, with no dangling by" "1" "$(grep -c '^| \[acme/owl#3\](https://github.com/acme/owl/pull/3) | ' <<<"$r")"
 assert "PRs fall under request changes, approve with comments, approve and held, in that order" "Request changes (1)|Approve with comments (1)|Approve (1)|Held for you (1)" \
     "$(grep '^### ' <<<"$r" | sed 's/^### //' | paste -sd'|' -)"
 assert "each row links the PR, its title and author, and counts gough's comments and what was added" "1:1" \
     "$(grep -c '^| \[acme/owl#1\](https://github.com/acme/owl/pull/1) Count the owls by hoothoot | kept 1 · edited 2 · deleted 1 (+1 gough note) | 1 new (1 nit) | the retry double-counts |$' <<<"$r"):$(grep -c 'kept 1 · edited 0 · deleted 0 (review rebuilt at head) | 1 reply |' <<<"$r")"
-assert "the totals close the report, with no em dash anywhere" "1:0" "$(grep -c "^\*\*Gough's comments:\*\* 2 kept, 2 edited, 3 deleted, plus 1 gough notes removed. \*\*Added:\*\* 2 new (2 nits), 1 replies.$" <<<"$r"):$(grep -c $'\xe2\x80\x94' <<<"$r")"
+assert "the totals close the report in plain singular and plural, with no em dash anywhere" "1:0" "$(grep -c "^\*\*Gough's comments:\*\* 2 kept, 2 edited, 3 deleted, plus 1 gough note removed. \*\*Added:\*\* 2 new (2 nits), 1 reply.$" <<<"$r"):$(grep -c $'\xe2\x80\x94' <<<"$r")"
 
 echo "=== verify.py ==="
 jq -n '{prs: [{pr: "acme/owl#1"}, {pr: "acme/owl#2"}, {pr: "acme/owl#5", discard: true}]}' > "$T/round/plan.json"

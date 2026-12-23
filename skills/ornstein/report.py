@@ -53,11 +53,13 @@ def main():
             repo, n = s['pr'].split('#')
             gough, added = counts(s)
             note = ' (review rebuilt at head)' if s.get('rebuilt') else ''
-            print(f"| [{s['pr']}](https://github.com/{repo}/pull/{n}) {t} by {author} | {gough}{note} | {added} | {s['reason']} |")
+            who = f' {t} by {author}' if t and author else ''
+            print(f"| [{s['pr']}](https://github.com/{repo}/pull/{n}){who} | {gough}{note} | {added} | {s['reason']} |")
         print()
     tot = {k: sum(s[k] for s in summary) for k in ('kept', 'edited', 'deleted', 'notes_deleted', 'new', 'nits', 'replies')}
-    print(f"**Gough's comments:** {tot['kept']} kept, {tot['edited']} edited, {tot['deleted']} deleted, plus {tot['notes_deleted']} gough notes removed. "
-          f"**Added:** {tot['new']} new ({tot['nits']} nits), {tot['replies']} replies.")
+    many = lambda n, one, more: f'{n} {one if n == 1 else more}'
+    print(f"**Gough's comments:** {tot['kept']} kept, {tot['edited']} edited, {tot['deleted']} deleted, plus {many(tot['notes_deleted'], 'gough note', 'gough notes')} removed. "
+          f"**Added:** {tot['new']} new ({many(tot['nits'], 'nit', 'nits')}), {many(tot['replies'], 'reply', 'replies')}.")
 
 
 if __name__ == '__main__':
