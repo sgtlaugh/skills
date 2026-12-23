@@ -100,7 +100,7 @@ if [ -L "$catalog" ] && [ ! -e "$catalog" ]; then
     fail services.md "broken link - fix or remove it, then re-run"
 elif cmp -s "$REPO/services.example.md" "$catalog"; then
     warn services.md "still the template$seeded"
-    hint "→ /sentry, /sentry-fix, /ludleth, /siegmeyer, /firelink, /triage, /firewatch, the /aristarchus mutation check"
+    hint "→ /sentry, /sentry-fix, /ludleth, /siegmeyer, /firelink, /triage, /firewatch, /ornstein, the /aristarchus mutation check"
 else
     unfilled=$(grep -c '<your ' "$catalog" || true)
     if [ "$unfilled" -eq 0 ]; then ok services.md "filled in"
@@ -115,13 +115,13 @@ else skip work.json "optional: reviewers for /nicepr --create, Jira board for /l
 
 section "Environment"
 if [ -n "${WORKSPACE:-}" ]; then ok '$WORKSPACE' "$WORKSPACE"
-else warn '$WORKSPACE' "unset - export it to your clones directory → /aristarchus, /triage, /sentry-fix, /ludleth, /siegmeyer, /firelink"; fi
+else warn '$WORKSPACE' "unset - export it to your clones directory → /aristarchus, /triage, /sentry-fix, /ludleth, /siegmeyer, /firelink, /ornstein"; fi
 # The same local test gh makes before an API call: a token in the environment or a host in hosts.yml. gh auth token
 # is no test, since it also finds a keyring token that gh api won't use; gh auth status needs the network.
-if ! command -v gh >/dev/null; then warn gh "not installed → /aristarchus, /nicepr, /triage, /firewatch, /sentry-fix, /ludleth, /siegmeyer, /firelink"
+if ! command -v gh >/dev/null; then warn gh "not installed → /aristarchus, /nicepr, /triage, /firewatch, /sentry-fix, /ludleth, /siegmeyer, /firelink, /ornstein"
 elif [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || grep -q '^[^[:space:]#]' "${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}/hosts.yml" 2>/dev/null; then
     ok gh "logged in"
-else warn gh "not logged in - run gh auth login → /aristarchus, /nicepr, /triage, /firewatch, /sentry-fix, /ludleth, /siegmeyer, /firelink"; fi
+else warn gh "not logged in - run gh auth login → /aristarchus, /nicepr, /triage, /firewatch, /sentry-fix, /ludleth, /siegmeyer, /firelink, /ornstein"; fi
 if python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' 2>/dev/null; then ok python3 "$(python3 --version 2>&1)"
 else warn python3 "missing or older than 3.8 → /firelink"; fi
 
