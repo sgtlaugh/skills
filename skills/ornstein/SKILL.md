@@ -1,13 +1,13 @@
 ---
 name: ornstein
-description: Check every pending review under your account before you submit it - gough's drafts first. Scans the open PRs holding your pending review, dumps each one, hands them to agents that judge every pending comment at the PR's head (correct, fresh, not a duplicate, no drift from your earlier reviews, its fix proven), verifies the load-bearing claims with /darkmoon, rewrites what stays in your voice through your voice gate, can add gough's held nits, and writes a fix script and a submit script for you to run. Ends with the PRs grouped by verdict (approve, comment, request changes, held) and what happened to gough's comments on each. Never posts or submits anything itself.
-allowed-tools: Read, Write, Edit, Grep, Glob, Skill, Agent, Bash(python3 ~/.claude/skills/ornstein/scan.py:*), Bash(python3 ~/.claude/skills/ornstein/dump.py:*), Bash(python3 ~/.claude/skills/ornstein/gen.py:*), Bash(python3 ~/.claude/skills/ornstein/report.py:*), Bash(python3 ~/.claude/skills/ornstein/verify.py:*), Bash(bash ~/.claude/skills/humanize/voice-gate.sh:*), Bash(mkdir:*), Bash(date:*), Bash(printenv WORKSPACE), Bash(ls:*), Bash(cd:*)
+description: Check every pending review under your account before you submit it - gough's drafts first. Scans the open PRs holding your pending review, dumps each one, hands them to agents that judge every pending comment at the PR's head (correct, fresh, not a duplicate, no drift from your earlier reviews, its fix proven), verifies the load-bearing claims with /darkmoon, rewrites what stays in your voice through your voice gate, can add gough's held nits, then applies the fixes to your pending reviews (invisible to authors until you submit) and writes the submit script for you to run. Ends with the PRs grouped by verdict (approve, comment, request changes, held), what happened to gough's comments on each and whether the edits landed. Never submits; undo.py puts a round back.
+allowed-tools: Read, Write, Edit, Grep, Glob, Skill, Agent, Bash(python3 ~/.claude/skills/ornstein/scan.py:*), Bash(python3 ~/.claude/skills/ornstein/dump.py:*), Bash(python3 ~/.claude/skills/ornstein/gen.py:*), Bash(python3 ~/.claude/skills/ornstein/report.py:*), Bash(python3 ~/.claude/skills/ornstein/verify.py:*), Bash(python3 ~/.claude/skills/ornstein/undo.py:*), Bash(bash ~/.cache/ornstein:*), Bash(bash ~/.claude/skills/humanize/voice-gate.sh:*), Bash(mkdir:*), Bash(date:*), Bash(printenv WORKSPACE), Bash(ls:*), Bash(cd:*)
 argument-hint: "[<PR-URL|owner/repo#N>...] [--all] [--known <file>]"
 ---
 
 # /ornstein - the last check before your review goes out
 
-Dragonslayer Ornstein, captain of the Four Knights, held the last gate before the Lord's hall. Gough, his fellow knight, drafts reviews from afar; ornstein checks every pending comment at the PR's head before you submit it, and keeps only what holds, in your voice.
+Dragonslayer Ornstein, captain of the Four Knights, held the last gate before the Lord's hall. Gough, his fellow knight, drafts reviews from afar; ornstein checks every pending comment at the PR's head, keeps only what holds, in your voice, and leaves the review ready for you to submit.
 
 ```
 /ornstein                      # every open PR holding your pending review that is NEW (not yet checked)
@@ -77,21 +77,24 @@ Collect every report's "claims for darkmoon" and the problems the verdicts rest 
 
 ### Phase 4 - Plan and scripts
 
-Write `plan.json` (shape in `gen.py`'s docstring): per PR its verdict, a one-line reason, the pending comment ids to delete, `rebuild` when the review is off head (each kept comment then becomes an add with `from` set to its old id), the adds (`nit: true` on a held nit), the reply thread ids. `discard: true` deletes the whole pending review: only for a PR out of your hands (merged or closed meanwhile, your review request withdrawn, or the user said to drop it), never for an approval with nothing to post, which keeps its marker-only review to submit. Re-dump each PR, then `python3 ~/.claude/skills/ornstein/gen.py <round>`: it runs the voice gate on every draft it would post and writes nothing while one fails (fix the draft, or make its comment DELETE, then run it again); then it writes `fix-<round>.sh` (edits the pending reviews, submits none), `submit-<round>.sh`, `summary.json` and `crossrefs.txt`. Every draft listed in `crossrefs.txt` cites another PR: recheck its claim at that PR's current head; one that no longer holds is rewritten or becomes DELETE in `plan.json`, and `gen.py` runs again.
+Write `plan.json` (shape in `gen.py`'s docstring): per PR its verdict, a one-line reason, the pending comment ids to delete, `rebuild` when the review is off head (each kept comment then becomes an add with `from` set to its old id), the adds (`nit: true` on a held nit), the reply thread ids. `discard: true` deletes the whole pending review: only for a PR out of your hands (merged or closed meanwhile, your review request withdrawn, or the user said to drop it), never for an approval with nothing to post, which keeps its marker-only review to submit. Re-dump each PR, then `python3 ~/.claude/skills/ornstein/gen.py <round>`: it runs the voice gate on every draft it would post and writes nothing while one fails (fix the draft, or make its comment DELETE, then run it again); then it writes `fix-<round>.sh` (edits the pending reviews one PR at a time under gough's lock for it, stamps each review body with `<!-- ornstein:<round> -->` so gough's refresh leaves the draft alone, submits none), `submit-<round>.sh`, `summary.json` and `crossrefs.txt`. Every draft listed in `crossrefs.txt` cites another PR: recheck its claim at that PR's current head; one that no longer holds is rewritten or becomes DELETE in `plan.json`, and `gen.py` runs again.
 
-### Phase 5 - Report
+### Phase 5 - Apply
 
-Show `python3 ~/.claude/skills/ornstein/report.py <round>` raw: the PRs grouped as Request changes, Comment, Approve with comments, Approve and Held for you, each row with the PR link, title and author, gough's comments kept / edited / deleted (gough notes apart), what was added, and the reason. Under it, for each held PR, the one thing you need to decide, then the commands:
+Run `bash ~/.cache/ornstein/<round>/fix-<round>.sh` and show its output: each PR's edits land in its own block, so one that fails or waits on gough's lock leaves the rest applied and is named. Then run `python3 ~/.claude/skills/ornstein/verify.py <round>` (with the scan's `--known` file, if one was given): it checks each review (on head, no gough note, no em dash, the stamp and markers only in the body, as many comments as the plan left), records the passing ids, and writes `verify.json` for the report. A pending review is private until it is submitted, so applying changes nothing the author can see.
+
+### Phase 6 - Report
+
+Show `python3 ~/.claude/skills/ornstein/report.py <round>` raw: the PRs grouped as Request changes, Comment, Approve with comments, Approve and Held for you, each row with the PR link, title and author, gough's comments kept / edited / deleted (gough notes apart), what was added, whether the edits landed (Applied), and the reason. Under it, for each held PR the one thing you need to decide, for each failed PR what verify named, then:
 
 ```
-! bash ~/.cache/ornstein/<round>/fix-<round>.sh        # edits the pending reviews; posts nothing
-python3 ~/.claude/skills/ornstein/verify.py <round>    # checks them, records the checked ids (add --known <file> if the scan used one)
 ! bash ~/.cache/ornstein/<round>/submit-<round>.sh     # submits, holding any PR with a newer reply
+! python3 ~/.claude/skills/ornstein/undo.py <round>    # only if you want a round's edits taken back
 ```
 
-## After the fix script
+## Undo
 
-When the user says the fix script ran, run `verify.py <round>` (with the scan's `--known` file, if one was given) and show its output; a FAIL row names what to fix before submitting. On a later turn this skill's grants no longer apply, so the call may ask for permission. Never run the fix or submit script yourself.
+`undo.py <round> [owner/repo#N ...]` puts each pending review back the way the dump found it, under gough's lock: removes the round's added comments, restores rewritten text and the review body, re-adds deleted comments at their old line. A deleted reply, or a comment whose line left the diff (a rebuilt review), is named for you to add back by hand from the dump.
 
 ## Completion contract
 
@@ -100,11 +103,13 @@ A run is complete only when:
 2. Every PR in scope has a report in `reports/` with a row per pending comment.
 3. Darkmoon judged the claims, and each verdict's outcome (Phase 3) is applied.
 4. `gen.py` ran without error, which means every posted draft passed the voice gate, and every `crossrefs.txt` line was rechecked.
-5. The grouped report is shown raw, with the held PRs' decisions and the three commands.
+5. The fix script ran and `verify.py` checked every applied review; any skip or FAIL is named.
+6. The grouped report is shown raw, with the held PRs' decisions, the failed PRs' reasons and the submit and undo commands.
 
 ## Guard rails
 
-- **Never posts, edits, submits or deletes on GitHub itself.** It writes scripts the user runs. The main thread is granted only its helpers (read-only `gh` calls inside them) and the voice gate; the agents' brief forbids writes, but an agent's Bash could still call `gh`, so this is instruction-enforced. The hard backstop is a `deny` set in your settings such as `gh api --method*`, `gh api * -X *`, `gh pr review*` and `gh pr comment*`, plus a hook that blocks `mutation` in any `gh api graphql` call.
+- **Never submits.** It edits only your pending reviews, which nobody else sees until you submit, through the generated fix script; the submit script stays yours to run. The main thread is granted its helpers, the round's fix script and the voice gate; the agents' brief forbids any GitHub write, but an agent's Bash could still call `gh`, so that part is instruction-enforced. The hard backstop is a `deny` set in your settings such as `gh api --method*`, `gh api * -X *`, `gh pr review*` and `gh pr comment*`, plus a hook that blocks `mutation` in any `gh api graphql` call.
 - **Each pending comment ends KEEP, REWRITE or DELETE with a reason**, and what stays is proven at head; unsure and unprovable becomes a question or a HOLD, never a confident ask.
 - **Your voice is gated, not hoped for:** `gen.py` runs `voice-gate.sh` on every draft it would post and writes no script while one fails.
 - **Fresh at submit:** the fix script skips a reply whose thread got a person's comment after the dump, and the submit script holds a PR whose thread did after your pending reply (`FORCE=1` overrides).
+- **Gough leaves a checked draft alone:** the stamp in the review body marks it as yours, so gough's refresh after a push never rewrites what ornstein kept; `undo.py` restores a round you disagree with.
