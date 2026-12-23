@@ -90,7 +90,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | **Review** | | |
 | [`/occam`](skills/occam/SKILL.md) | Fresh-context review of your uncommitted change | |
 | [`/aristarchus`](skills/aristarchus/SKILL.md) | Deep PR review, every finding verified by `/darkmoon` | gh, `$WORKSPACE` |
-| [`/ornstein`](skills/ornstein/SKILL.md) | Checks your pending reviews (gough's drafts first) at each PR's head before you submit: keeps, rewrites in your voice or deletes each comment, then writes the fix and submit scripts | gh, `$WORKSPACE`; gough's state for its held nits |
+| [`/ornstein`](skills/ornstein/SKILL.md) | Checks your pending reviews (gough's drafts first) at each PR's head before you submit: keeps, rewrites in your voice or deletes each comment, applies that to the pending reviews and writes the submit script | gh, `$WORKSPACE`; gough's state for its held nits |
 | [`/nicepr`](skills/nicepr/SKILL.md) | PR title and description from the diff and ticket | gh |
 | [`/niceticket`](skills/niceticket/SKILL.md) | Short, well-formatted Jira ticket for a bug or a proposed change, from the facts | |
 | **Verify** | | |

@@ -116,11 +116,11 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 **`/ornstein`**
 
 ```text
-/ornstein                                  # every open PR holding your pending review that is not checked yet
+/ornstein                                  # check and fix every pending review not checked yet; you only submit
 /ornstein --all                            # ... and the ones you already fixed once
 /ornstein <PR-URL>                         # just this PR
-! bash ~/.cache/ornstein/<round>/fix-<round>.sh      # you run it: edits the pending reviews, posts nothing
 ! bash ~/.cache/ornstein/<round>/submit-<round>.sh   # you run it: submits, holding any PR with a newer reply
+! python3 ~/.claude/skills/ornstein/undo.py <round>  # takes a round's edits back off the pending reviews
 ```
 
 **`/firelink`**
