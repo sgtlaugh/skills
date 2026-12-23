@@ -55,7 +55,7 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | File | Created by `install.sh` | Used by | Holds |
 |---|---|---|---|
 | `credentials.json` | yes (mode 600) | the API skills | API tokens (keys below) |
-| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/firelink`, `/triage`, `/firewatch`, `/aristarchus` | *Your* systems: repos, log search, alert patterns, test commands |
+| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/firelink`, `/triage`, `/firewatch`, `/aristarchus`, `/ornstein` | *Your* systems: repos, log search, alert patterns, test commands |
 | `voice.md` | no | `/humanize` | *Your* voice for GitHub text |
 | `work.json` | no | `/nicepr`, `/ludleth` | `{"reviewers": [...]}` for `--create`; `{"jira": {"board": <id>}}` for `/ludleth --pr` |
 
@@ -90,6 +90,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | **Review** | | |
 | [`/occam`](skills/occam/SKILL.md) | Fresh-context review of your uncommitted change | |
 | [`/aristarchus`](skills/aristarchus/SKILL.md) | Deep PR review, every finding verified by `/darkmoon` | gh, `$WORKSPACE` |
+| [`/ornstein`](skills/ornstein/SKILL.md) | Checks your pending reviews (gough's drafts first) at each PR's head before you submit: keeps, rewrites in your voice or deletes each comment, then writes the fix and submit scripts | gh, `$WORKSPACE`; gough's state for its held nits |
 | [`/nicepr`](skills/nicepr/SKILL.md) | PR title and description from the diff and ticket | gh |
 | [`/niceticket`](skills/niceticket/SKILL.md) | Short, well-formatted Jira ticket for a bug or a proposed change, from the facts | |
 | **Verify** | | |
@@ -161,6 +162,8 @@ flowchart LR
     siegmeyer --> bonfire
     siegmeyer --> occam
     siegmeyer -. updates the PR .-> nicepr
+    ornstein["/ornstein"] --> darkmoon
+    ornstein -. voice gate .-> humanize
     niceticket["/niceticket"] --> sentry
     firewatch --> jira
     aristarchus["/aristarchus"] --> darkmoon
@@ -200,7 +203,7 @@ cd ~/Github/skills && find ~/.claude -lname "$PWD/*" -delete && find ~/.claude/s
 This keeps the following, for you to delete by hand if you want:
 
 - **Config:** `~/.config/claude-skills/`
-- **Reports and caches:** `~/.claude/reports/`, `~/.claude/jury-runs/`, `~/.claude/velka/`, `~/.local/state/logan/` (missed questions and sessions), `~/.cache/logan/`
+- **Reports and caches:** `~/.claude/reports/`, `~/.claude/jury-runs/`, `~/.claude/velka/`, `~/.local/state/logan/` (missed questions and sessions), `~/.cache/logan/`, `~/.cache/ornstein/` (review rounds and the checked-review ids)
 
 ---
 

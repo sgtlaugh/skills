@@ -8,6 +8,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 |---|---|
 | Check my change before I commit | `/occam` |
 | Review someone's PR | `/aristarchus <PR-URL>` |
+| Check gough's pending reviews before I submit them | `/ornstein` |
 | Write the PR description | `/nicepr` |
 | Write a bug or proposal ticket | `/niceticket <report, Sentry issue, logs or facts>` |
 | Check the last answer | `/darkmoon` |
@@ -110,6 +111,16 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
 /siegmeyer --all                           # every listed PR in turn, then one roll-up table
+```
+
+**`/ornstein`**
+
+```text
+/ornstein                                  # every open PR holding your pending review that is not checked yet
+/ornstein --all                            # ... and the ones you already fixed once
+/ornstein <PR-URL>                         # just this PR
+! bash ~/.cache/ornstein/<round>/fix-<round>.sh      # you run it: edits the pending reviews, posts nothing
+! bash ~/.cache/ornstein/<round>/submit-<round>.sh   # you run it: submits, holding any PR with a newer reply
 ```
 
 **`/firelink`**
