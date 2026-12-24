@@ -55,9 +55,9 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | File | Created by `install.sh` | Used by | Holds |
 |---|---|---|---|
 | `credentials.json` | yes (mode 600) | the API skills | API tokens (keys below) |
-| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/firelink`, `/triage`, `/firewatch`, `/aristarchus`, `/ornstein` | *Your* systems: repos, log search, alert patterns, test commands |
+| `services.md` | yes | `/sentry`, `/sentry-fix`, `/ludleth`, `/siegmeyer`, `/firelink`, `/triage`, `/firewatch`, `/aristarchus`, `/ornstein`, `/oswald` | *Your* systems: repos, log search, alert patterns, test commands |
 | `voice.md` | no | `/humanize` | *Your* voice for GitHub text |
-| `work.json` | no | `/nicepr`, `/ludleth` | `{"reviewers": [...]}` for `--create`; `{"jira": {"board": <id>}}` for `/ludleth --pr` |
+| `work.json` | no | `/nicepr`, `/ludleth`, `/oswald` | `{"reviewers": [...]}` for `--create`; `{"jira": {"board": <id>}}` for `/ludleth --pr` and `/oswald` |
 
 - **`credentials.json`** lives elsewhere if `CLAUDE_SKILLS_CREDENTIALS` points there.
 - **`services.md`** says which repo each Sentry project lives in, your log search skill, your alert patterns and how to run each repo's tests. It starts as a template whose values read `<your ...>`; skills treat those as missing and ask, so fill in the sections your skills use.
@@ -72,9 +72,9 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | `datadogSite` | `/firewatch` | Your Datadog site, e.g. `datadoghq.com` |
 | `jenkinsApiToken` | `/firewatch` | Jenkins → your user → Configure → API Token |
 | `jenkinsUser` | `/firewatch` | Your Jenkins username |
-| `jiraApiToken` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/siegmeyer` | [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
-| `jiraBaseUrl` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth` | Your Atlassian site, e.g. `https://acme.atlassian.net` |
-| `jiraEmail` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth` | Your Atlassian email |
+| `jiraApiToken` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/siegmeyer`, `/oswald` | [Atlassian API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| `jiraBaseUrl` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/oswald` | Your Atlassian site, e.g. `https://acme.atlassian.net` |
+| `jiraEmail` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/oswald` | Your Atlassian email |
 | `opsgenieApiKey` | `/firewatch` | Opsgenie → Settings → API key management |
 | `sentryAuthToken` | `/sentry`, `/sentry-fix`, `/triage`, `/firewatch`, `/niceticket` | Sentry → Settings → Auth Tokens (`org:read`, `project:read`, `event:read`) |
 | `sentryOrg` | `/sentry`, `/sentry-fix`, `/triage`, `/firewatch`, `/niceticket` | Your Sentry org slug |
@@ -101,6 +101,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/duck`](skills/duck/SKILL.md) | A sarcastic rubber duck that asks until you see the bug | |
 | [`/ludleth`](skills/ludleth/SKILL.md) | A ticket to a tested change per repo, committed or opened as PRs on request | Jira, gh, `services.md`, `$WORKSPACE` |
 | [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review, merge conflict or broken check on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
+| [`/oswald`](skills/oswald/SKILL.md) | Settles your active sprint: Code Reviewers from who reviewed the PRs, Code Review to Product Review once merged, Done only when proven shipped; flags the rest for the product owner | Jira, gh, `work.json` board, `services.md` |
 | [`/firelink`](skills/firelink/SKILL.md) | A batch of tickets or PRs run unattended in parallel lanes, gated by the shared test services each repo needs, resumable after a crash | gh, Jira, `services.md`, `$WORKSPACE` |
 | **Design** | | |
 | [`/gadfly`](skills/gadfly/SKILL.md) | Attacks a tech spec before it gets built | |
@@ -163,6 +164,9 @@ flowchart LR
     siegmeyer --> occam
     siegmeyer -. updates the PR .-> nicepr
     ornstein["/ornstein"] --> darkmoon
+    oswald["/oswald"] --> darkmoon
+    oswald --> jira
+    oswald -. needs you .-> siegmeyer
     ornstein -. voice gate .-> humanize
     niceticket["/niceticket"] --> sentry
     firewatch --> jira
@@ -203,7 +207,7 @@ cd ~/Github/skills && find ~/.claude -lname "$PWD/*" -delete && find ~/.claude/s
 This keeps the following, for you to delete by hand if you want:
 
 - **Config:** `~/.config/claude-skills/`
-- **Reports and caches:** `~/.claude/reports/`, `~/.claude/jury-runs/`, `~/.claude/velka/`, `~/.local/state/logan/` (missed questions and sessions), `~/.cache/logan/`, `~/.cache/ornstein/` (review rounds and the checked-review ids)
+- **Reports and caches:** `~/.claude/reports/`, `~/.claude/jury-runs/`, `~/.claude/velka/`, `~/.local/state/logan/` (missed questions and sessions), `~/.cache/logan/`, `~/.cache/ornstein/` (review rounds and the checked-review ids), `~/.local/state/oswald/` (sprint runs for undo, learned GitHub-to-Jira pairs)
 
 ---
 

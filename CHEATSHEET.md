@@ -9,6 +9,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 | Check my change before I commit | `/occam` |
 | Review someone's PR | `/aristarchus <PR-URL>` |
 | Check gough's pending reviews before I submit them | `/ornstein` |
+| Settle my sprint's ticket statuses and Code Reviewers | `/oswald` |
 | Write the PR description | `/nicepr` |
 | Write a bug or proposal ticket | `/niceticket <report, Sentry issue, logs or facts>` |
 | Check the last answer | `/darkmoon` |
@@ -111,6 +112,15 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
 /siegmeyer --all                           # every listed PR in turn, then one roll-up table
+```
+
+**`/oswald`**
+
+```text
+/oswald                                    # gather the sprint, check what could be Done, show the plan; writes nothing
+/oswald --apply                            # ... and make the Jira writes: Code Reviewers, Product Review, proven Done
+/oswald --apply --note                     # ... and comment the evidence on each ticket moved to Done
+! python3 ~/.claude/skills/oswald/undo.py <run>   # take a run's writes back
 ```
 
 **`/ornstein`**
