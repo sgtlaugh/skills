@@ -76,8 +76,8 @@ Up to four files live in `~/.config/claude-skills/`. `install.sh` creates the fi
 | `jiraBaseUrl` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/oswald` | Your Atlassian site, e.g. `https://acme.atlassian.net` |
 | `jiraEmail` | `/jira`, `/gadfly`, `/forge`, `/duck`, `/nicepr`, `/aristarchus`, `/triage`, `/firewatch`, `/ludleth`, `/oswald` | Your Atlassian email |
 | `opsgenieApiKey` | `/firewatch` | Opsgenie → Settings → API key management |
-| `sentryAuthToken` | `/sentry`, `/sentry-fix`, `/triage`, `/firewatch`, `/niceticket` | Sentry → Settings → Auth Tokens (`org:read`, `project:read`, `event:read`) |
-| `sentryOrg` | `/sentry`, `/sentry-fix`, `/triage`, `/firewatch`, `/niceticket` | Your Sentry org slug |
+| `sentryAuthToken` | `/sentry`, `/sentry-fix`, `/triage`, `/firewatch`, `/niceticket`, `/oswald` | Sentry → Settings → Auth Tokens (`org:read`, `project:read`, `event:read`) |
+| `sentryOrg` | `/sentry`, `/sentry-fix`, `/triage`, `/firewatch`, `/niceticket`, `/oswald` | Your Sentry org slug |
 
 Skills that call `/jira` or `/sentry` use these keys through them. Two optional keys: `opsgenieApiBase` for an EU Opsgenie account, `sentryApiBase` for a self-hosted Sentry.
 
@@ -101,7 +101,7 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/duck`](skills/duck/SKILL.md) | A sarcastic rubber duck that asks until you see the bug | |
 | [`/ludleth`](skills/ludleth/SKILL.md) | A ticket to a tested change per repo, committed or opened as PRs on request | Jira, gh, `services.md`, `$WORKSPACE` |
 | [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review, merge conflict or broken check on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
-| [`/oswald`](skills/oswald/SKILL.md) | Settles your active sprint: Code Reviewers from who reviewed the PRs, Code Review to Product Review once merged, Done only when proven shipped; flags the rest for the product owner | Jira, gh, `work.json` board, `services.md` |
+| [`/oswald`](skills/oswald/SKILL.md) | Settles your active sprint: Code Reviewers from who reviewed the PRs, Code Review to Product Review once merged, Done only when proven shipped (the deploy checked by script first); lists the rest by why: not finished, unverified, waiting for deploy or for the product owner | Jira, gh, Sentry, `work.json` board, `services.md` deploy sources |
 | [`/firelink`](skills/firelink/SKILL.md) | A batch of tickets or PRs run unattended in parallel lanes, gated by the shared test services each repo needs, resumable after a crash | gh, Jira, `services.md`, `$WORKSPACE` |
 | **Design** | | |
 | [`/gadfly`](skills/gadfly/SKILL.md) | Attacks a tech spec before it gets built | |

@@ -117,7 +117,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 **`/oswald`**
 
 ```text
-/oswald                                    # gather the sprint, check what could be Done, show the plan; writes nothing
+/oswald                                    # gather the sprint, check deploys, check what could be Done, show the plan; writes nothing
 /oswald --apply                            # ... and make the Jira writes: Code Reviewers, Product Review, proven Done
 /oswald --apply --note                     # ... and comment the evidence on each ticket moved to Done
 ! python3 ~/.claude/skills/oswald/undo.py <run>   # take a run's writes back
