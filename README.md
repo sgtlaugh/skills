@@ -100,9 +100,9 @@ Skills that call `/jira` or `/sentry` use these keys through them. Two optional 
 | [`/bonfire`](skills/bonfire/SKILL.md) | Test-first loop: failing test, least code, refactor | pytest, mocha, jest or vitest |
 | [`/duck`](skills/duck/SKILL.md) | A sarcastic rubber duck that asks until you see the bug | |
 | [`/ludleth`](skills/ludleth/SKILL.md) | A ticket to a tested change per repo, committed or opened as PRs on request | Jira, gh, `services.md`, `$WORKSPACE` |
-| [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review, merge conflict or broken check on your own PR, judged, fixed, pushed and replied to | gh, `services.md`, `$WORKSPACE` |
+| [`/siegmeyer`](skills/siegmeyer/SKILL.md) | The review, merge conflict or broken check on your own PR, judged, fixed, pushed and replied to; what it can't settle alone is flagged with a draft and a question, and a script gates the PR lock, a stale test image and pushed secrets | gh, `services.md`, `$WORKSPACE` |
 | [`/oswald`](skills/oswald/SKILL.md) | Settles your active sprint: Code Reviewers from who reviewed the PRs, Code Review to Product Review once merged, Done only when proven shipped (the deploy checked by script first); lists the rest by why: not finished, unverified, waiting for deploy or for the product owner | Jira, gh, Sentry, `work.json` board, `services.md` deploy sources |
-| [`/firelink`](skills/firelink/SKILL.md) | A batch of tickets or PRs run unattended in parallel lanes, gated by the shared test services each repo needs, resumable after a crash | gh, Jira, `services.md`, `$WORKSPACE` |
+| [`/firelink`](skills/firelink/SKILL.md) | A batch of tickets or PRs run unattended in parallel lanes, gated by the shared test services each repo needs, resumable after a crash; its notes carry each item's PR links, SKIPPED question or FLAGGED asks | gh, Jira, `services.md`, `$WORKSPACE` |
 | **Design** | | |
 | [`/gadfly`](skills/gadfly/SKILL.md) | Attacks a tech spec before it gets built | |
 | [`/forge`](skills/forge/SKILL.md) | Turns a PRD into a grounded spec draft | |

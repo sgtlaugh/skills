@@ -142,7 +142,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /firelink --file queue.md --lanes 3        # one item per line, notes after " - "; at most 3 lanes
 /firelink PROJ-12 --siegmeyer              # the ticket's open PRs, through /siegmeyer
 /firelink <PR-URLs> --review               # /aristarchus on each, reports only
-/firelink status                           # done, running, waiting, each item's result line
+/firelink status                           # done, running, waiting, each item's result line (a FLAGGED line: asks left for you)
 /firelink resume                           # relaunch a stopped run; finished items are skipped
 ```
 
@@ -303,7 +303,7 @@ Rough numbers from a few runs; they vary with repo size. `-` means not recorded.
 | `/forge <prd> --no-temper` (3-6 repos) | Opus 5.5 (1M) | $2.21-4.05 | 7-11 min | Nov 2026 |
 | `/ludleth <TICKET-ID>` (one repo, final version) | Opus 5.5 (1M) | $1.98-4.85 | 7-37 min | Nov 2026 |
 | `/siegmeyer` (the list) and `/siegmeyer <PR-URL> --triage` (two asks) | Opus 5.5 (1M) | $0.41 and $0.73 | - | Dec 2026 |
-| `/siegmeyer <PR-URL>` (fix, push, replies) | Opus 5.5 (1M) | - (not measured yet) | - | - |
+| `/siegmeyer <PR-URL>` (4 asks: 2 fixed and pushed, 2 flagged) | Opus 5.5 (1M) | $3.61 | 11 min | Dec 2026 |
 | `/jury <skill>` | the target's | N × the target | same as one run (parallel) | - |
 
 ## Habits that work
