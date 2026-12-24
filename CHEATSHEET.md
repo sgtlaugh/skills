@@ -8,7 +8,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 |---|---|
 | Check my change before I commit | `/occam` |
 | Review someone's PR | `/aristarchus <PR-URL>` |
-| Check gough's pending reviews before I submit them | `/ornstein` |
+| Check my pending reviews (gough's drafts first) before I submit them | `/ornstein` |
 | Settle my sprint's ticket statuses and Code Reviewers | `/oswald` |
 | Write the PR description | `/nicepr` |
 | Write a bug or proposal ticket | `/niceticket <report, Sentry issue, logs or facts>` |
@@ -112,7 +112,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
 /siegmeyer --all                           # every listed PR in turn, then one roll-up table
-# a PR andre's watch holds is skipped; a stale test image or a secret-shaped added line stops the run
+# a PR another run holds the lock on is skipped; a stale test image or a secret-shaped added line stops the run
 # asks it can't settle alone are flagged with a draft and a question; the certain ones still get fixed and pushed
 ```
 
