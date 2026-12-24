@@ -24,7 +24,7 @@ Invoking `/siegmeyer` on a PR, or with `--all`, is your word to commit on that P
 
 ## Phase 0 - Find the work
 
-1. **No PR given: list.** `gh search prs --author=@me --state=open --json url,repository,number,title --limit 50`, then the Phase 1 query for each. Work waits on you when:
+1. **No PR given: list.** `gh search prs --author=@me --state=open --json url,repository,number,title --limit 1000` (search's own maximum: a lower limit drops your oldest PRs), then the Phase 1 query for each. Work waits on you when:
    - a review thread is unresolved and its last comment is not yours, or
    - a review body or conversation comment by someone else asks for a change or a reply (more than an approval, "LGTM" or thanks), and no comment or reply of yours on the PR came after it, or
    - the PR conflicts with its base (`mergeable` is `CONFLICTING`), or
