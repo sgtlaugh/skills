@@ -12,6 +12,9 @@ usage: gates.sh lock <owner/repo> <n>          hold the PR's lock (andre's watch
        gates.sh unlock <owner/repo> <n>        release this session's hold
        gates.sh stale <dir> <image>             the image's Python packages against <dir>/requirements.txt
        gates.sh secrets <dir> <base>            lines added since <base> that look like a secret, as file:line
+       gates.sh entangled <dir> <base> <path:line>...
+                                                each flagged ask's path:line (as at <base>) the commits since <base>
+                                                change within 10 lines of
 U
     exit 2
 }
@@ -117,5 +120,24 @@ case "${1:-}" in
             | grep -E "$SECRET_RE" | cut -f1)
         [ -z "$hits" ] || { echo "gates: lines that look like a secret: $(tr '\n' ' ' <<<"$hits")"; exit 1; }
         echo "gates: no secret-shaped line added" ;;
+    entangled)
+        [ $# -ge 3 ] || usage
+        dir="$2" base="$3"; shift 3
+        [ $# -gt 0 ] || { echo "gates: no flagged ask to check"; exit 0; }
+        d=$(git -c core.quotePath=false -C "$dir" diff --no-color --no-ext-diff --no-textconv -U0 --src-prefix=a/ --dst-prefix=b/ "$base" HEAD) \
+            || { echo "gates: can't diff $base..HEAD in $dir"; exit 2; }
+        # Each changed range as "path<TAB>first<TAB>last" in <base>'s line numbers, where the flagged asks were placed
+        # A "--- " line is a file header only before a file's first hunk: a deleted "-- comment" line reads the same
+        ranges=$(awk '/^diff --git / { h = 1; next } h && /^--- / { f = substr($0, 7); sub(/\t$/, "", f); next }
+            /^@@/ { h = 0; split($2, a, ","); s = substr(a[1], 2); c = (2 in a) ? a[2] : 1; print f "\t" s "\t" (c > 0 ? s + c - 1 : s) }' <<<"$d")
+        hits=""
+        for at in "$@"; do
+            p=${at%:*} l=${at##*:}
+            [[ "$l" =~ ^[0-9]+$ ]] || { echo "gates: $at has no line number"; exit 2; }
+            awk -F'\t' -v p="$p" -v l="$l" '$1 == p && l >= $2 - 10 && l <= $3 + 10 { found = 1 } END { exit !found }' <<<"$ranges" \
+                && hits+="$at "
+        done
+        [ -z "$hits" ] || { echo "gates: this run's fixes change code next to flagged asks: $hits"; exit 1; }
+        echo "gates: no flagged ask sits next to this run's fixes" ;;
     *) usage ;;
 esac

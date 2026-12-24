@@ -60,6 +60,17 @@ o=$(g config diff.suppressBlankEmpty true; bash "$G" secrets "$R" "$SP"); g conf
 assert "a path with a space or non-ASCII, after a blank line, is named right" "1" "$(grep -c 'my nést.py:3' <<<"$o")"
 assert "only lines added since the base count" "0" "$(bash "$G" secrets "$R" HEAD >/dev/null; echo $?)"
 
+E="$T/perch"; git init -q "$E"; e() { git -C "$E" -c user.email=owl@nest.test -c user.name=owl "$@"; }
+seq 40 | sed 's/^/feather /' > "$E/owl.py"; printf 'nest\n' > "$E/hawk.py"; e add . && e commit -qm "feat: feathers"; EB=$(e rev-parse HEAD)
+sed -i.bak 's/^feather 30$/feather thirty/' "$E/owl.py" && rm "$E/owl.py.bak"; e commit -qam "fix: thirty"
+assert "a flagged ask far from every fix is independent" "0" "$(bash "$G" entangled "$E" "$EB" owl.py:5 hawk.py:1 >/dev/null; echo $?)"
+o=$(bash "$G" entangled "$E" "$EB" owl.py:5 owl.py:22); rc=$?
+assert "a flagged ask within 10 lines of a fix is entangled, and named" "1:1:0" "$rc:$(grep -c 'owl.py:22' <<<"$o"):$(grep -c 'owl.py:5' <<<"$o")"
+EQ=$(e rev-parse HEAD); printf 'select 1;\n-- drop me\n' > "$E/q.sql"; seq 60 | sed 's/^/row /' >> "$E/q.sql"; e add . && e commit -qm "feat: rows"; EQ=$(e rev-parse HEAD)
+sed -i.bak -e '/^-- drop me$/d' -e 's/^row 50$/row fifty/' "$E/q.sql" && rm "$E/q.sql.bak"; e commit -qam "fix: fifty"
+assert "a deleted '-- ' line is no file header: a fix after it still counts" "1" "$(bash "$G" entangled "$E" "$EQ" q.sql:52 >/dev/null; echo $?)"
+assert "a flagged ask with no line can't be placed: a setup problem, not independent" "2" "$(bash "$G" entangled "$E" "$EB" owl.py >/dev/null; echo $?)"
+
 mkdir -p "$T/bin"; printf '#!/bin/sh\ncat "%s/freeze"\n' "$T" > "$T/bin/docker"; chmod +x "$T/bin/docker"
 printf 'Flask==3.0.0\nweasy_print==62.3\nargparse==1.4.0 # backport\n' > "$R/requirements.txt"
 printf 'flask==3.0.0\nweasy-print==61.0\n' > "$T/freeze"

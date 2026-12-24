@@ -91,6 +91,9 @@ assert "a dependent of a skipped item never runs" 0 "$(grep -c '^start AFTER-6' 
 assert "notes say it was blocked" 1 "$(grep -c 'AFTER-6.*not run' "$T/ok/notes.md")"
 assert "notes record the PR link" 1 "$(grep -c 'BARN-1.* ok .*PR links: https://github.com/barn/roost/pull/1' "$T/ok/notes.md")"
 assert "notes record the SKIPPED question" 1 "$(grep -c 'SKIP-1.* skipped .*SKIPPED: needs decision' "$T/ok/notes.md")"
+flag=$(python3 -I -c 'import importlib.util as u, sys; s = u.spec_from_file_location("run", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m)
+print(m.summarize("pushed https://github.com/barn/roost/pull/9\nFLAGGED: 2 asks wait on you - which perch?", 0, None))' "$RUN")
+assert "a finished item that flagged asks keeps the FLAGGED line beside its PR link" 1 "$(grep -c 'PR links: https://github.com/barn/roost/pull/9 · FLAGGED: 2 asks wait on you' <<<"$flag")"
 assert "check marks a skipped item skipped" 1 "$(python3 -I "$RUN" check "$T/ok/plan.json" | grep -c '^skipped	SKIP-1')"
 python3 -I "$RUN" status "$T/ok" > "$T/status"
 assert "status shows 5 of 6 finished" 1 "$(grep -c 'finished 5/6' "$T/status")"

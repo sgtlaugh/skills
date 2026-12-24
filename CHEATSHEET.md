@@ -113,6 +113,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
 /siegmeyer --all                           # every listed PR in turn, then one roll-up table
 # a PR andre's watch holds is skipped; a stale test image or a secret-shaped added line stops the run
+# asks it can't settle alone are flagged with a draft and a question; the certain ones still get fixed and pushed
 ```
 
 **`/oswald`**
@@ -308,7 +309,7 @@ Rough numbers from a few runs; they vary with repo size. `-` means not recorded.
 ## Habits that work
 
 - **Review, then describe.** `/occam` before committing, `/nicepr --create` to open the PR.
-- **Judge the review before you answer it.** `/siegmeyer <PR> --triage` shows each ask's verdict with nothing edited; a run without it goes on alone only when every ask is an upheld fix, already addressed, or a check failure the PR didn't cause.
+- **Judge the review before you answer it.** `/siegmeyer <PR> --triage` shows each ask's verdict with nothing edited; a run without it acts alone only on the asks that are an upheld fix, already addressed, or a check failure the PR didn't cause, and flags the rest for you.
 - **Doubt the confident answer.** When a response sounds too sure, `/darkmoon` it.
 - **Spec loop.** `/forge` drafts, `/gadfly` attacks, you decide, repeat until no blockers remain.
 - **High stakes, more runs.** One run is a sample: three `/gadfly` runs on the same spec found 12, 8 and 5 issues. `/jury gadfly <spec>` or `/jury aristarchus <PR> --headless` shows which findings were consistent and which were luck.

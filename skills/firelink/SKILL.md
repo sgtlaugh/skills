@@ -80,7 +80,7 @@ Show one table: item, mode, repos, resources, after, and a note column for the p
 
 ## status and resume
 
-- **status:** `python3 -I ~/.claude/skills/firelink/run.py status <run dir>` (no name: the newest dir under `~/.cache/firelink/runs/`). Show its output: runner state, finished count, failed items, what is running, how many items wait, and each item's result line from `notes.md` (PR links, or the SKIPPED question).
+- **status:** `python3 -I ~/.claude/skills/firelink/run.py status <run dir>` (no name: the newest dir under `~/.cache/firelink/runs/`). Show its output: runner state, finished count, failed items, what is running, how many items wait, and each item's result line from `notes.md` (PR links, or the SKIPPED question, plus a FLAGGED line when a finished item left asks for you).
 - **resume:** when status says the runner is stopped with items left, `launch` the same plan again (Step 5.3). Finished items (`done/<id>`, ok or skipped) are skipped; failed items (`failed/<id>`) and the one mid-run when the runner died start over, and the skill's own existing-work check (ludleth's open-branch stop, siegmeyer's pinned lease) keeps a rerun from doubling up. Fix what made items fail before resuming: three failures in a row stop the run. Stopping the runner (SIGTERM, Ctrl-C, closing its terminal) ends its sessions too; after a SIGKILL or the out-of-memory killer, check `pgrep -af 'claude -p'` for sessions it left running before resuming.
 
 ## What the runner guarantees

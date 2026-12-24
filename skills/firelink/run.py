@@ -389,10 +389,13 @@ class Scheduler:
 def summarize(text, code, skipped):
     if skipped:
         return skipped.group(0)[:300]
+    # A finished item can still leave asks for you (siegmeyer flags what it didn't act on)
+    flagged = re.search(r'FLAGGED:.*', text)
+    tail = f' · {flagged.group(0)[:300]}' if flagged else ''
     links = sorted(set(re.findall(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', text)))
     if links:
-        return f'exit={code}, PR links: ' + ' '.join(links)
-    return f'exit={code}, no PR link or SKIPPED line in the log'
+        return f'exit={code}, PR links: ' + ' '.join(links) + tail
+    return f'exit={code}, no PR link or SKIPPED line in the log' + tail
 
 
 def available_memory_gb():
