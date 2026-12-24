@@ -169,7 +169,7 @@ echo '{"status": "diverged"}' > "$G/repos_acme_barn_compare_sha12...abc1234.json
 printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` | `barn` | `barn` |\n' > "$T/catalog.md"; out=$(deploy)
 assert "with no workflow, the Sentry project's latest production release decides" "OWL-1:deployed|OWL-2:not_deployed" "$(states)"
 echo '[]' > "$J/sentry_organizations_barn_releases__project_11_environment_production_per_page_1.json"
-jq -n '{schema: [{name: "c"}, {name: "kubernetes.container_image"}], datarows: [[5, "reg/production/barn:abc1234"], [2, "reg/production/barn:def5678"], [9, "reg/production/barnyard:0000000"]]}' > "$J/ppl.json"
+jq -n '{schema: [{name: "c"}, {name: "kubernetes.container_image"}], datarows: [[5, "reg/production/barn:abc1234"], [2, "reg/barn:def5678"], [9, "reg/production/barnyard:0000000"], [4, "reg/staging/barn:1111111"]]}' > "$J/ppl.json"
 echo '{"status": "behind"}' > "$G/repos_acme_barn_compare_sha11...def5678.json"
 printf '| Key | Value |\n|---|---|\n| Log search URL | `%s` |\n| Log search PPL login | `reader:pw` |\n| VPN probe | `%s/vpn` |\n\n' "$U" "$U" > "$T/catalog.md"
 printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` | `barn` | `barn` |\n' >> "$T/catalog.md"
@@ -177,7 +177,7 @@ printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` 
 assert "with no production release, every image the logs ran decides: one stack still on an older image is not deployed" \
     "OWL-1:not_deployed:1:sha11 is not in production image tags in the logs def5678" "$(states | cut -d'|' -f1):$(grep -c 'barn-\*-k8s' "$J/writes.log"):$(jq -r '.tickets["OWL-1"].why' "$T/run/deploy.json")"
 echo '{"status": "ahead"}' > "$G/repos_acme_barn_compare_sha11...def5678.json"; out=$(deploy)
-assert "a merge in every running image is deployed, and another repo's image never counts" "OWL-1:deployed" "$(states | cut -d'|' -f1)"
+assert "a merge in every running image is deployed; another repo's or a staging image never counts" "OWL-1:deployed" "$(states | cut -d'|' -f1)"
 printf '| Key | Value |\n|---|---|\n| Log search URL | `%s` |\n| Log search PPL login | `reader:pw` |\n| VPN probe | `http://127.0.0.1:1/` |\n\n' "$U" > "$T/catalog.md"
 printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` | `barn` | `barn` |\n' >> "$T/catalog.md"
 out=$(deploy)

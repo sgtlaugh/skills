@@ -96,7 +96,8 @@ class Sources:
             with urllib.request.urlopen(req, timeout=60) as r:
                 body = json.load(r)
             col = [s['name'] for s in body['schema']].index('kubernetes.container_image')
-            own = re.compile(rf'/production/{re.escape(repo)}:([0-9a-f]{{7,40}})$')
+            # Some images carry no production/ segment; anything else between registry and repo (staging/) never counts
+            own = re.compile(rf'^[^/]+/(?:production/)?{re.escape(repo)}:([0-9a-f]{{7,40}})$')
             shas |= {m.group(1) for row in body['datarows'] if (m := own.search(str(row[col])))}
         return ('production image tags in the logs', sorted(shas)) if shas else f'logs: no production image of {repo} in the last 30 minutes'
 
