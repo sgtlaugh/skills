@@ -34,10 +34,13 @@ assert "a PR andre holds is refused, and says it is andre" "1:1" "$rc:$(grep -c 
 lk "$A" lock >/dev/null; kill "$A"; wait "$A" 2>/dev/null
 for _ in $(seq 20); do free "$LOCK" && break; sleep 0.5; done
 assert "a session that dies without unlocking frees the lock within seconds" "0" "$(free "$LOCK"; echo $?)"
-sleep 300 & C=$!
+sleep 300 & C=$!; A2=$C
 env -u SIEGMEYER_OWNER CLAUDE_PID="$C" bash -c "( bash '$G' lock acme/owl 7 >/dev/null )"; sleep 3
 assert "a lock taken under a wrapper belongs to the session, so it outlives the call" "1" "$(free "$LOCK"; echo $?)"
 SIEGMEYER_OWNER="$C" bash "$G" unlock acme/owl 7 >/dev/null; kill "$B" "$C" 2>/dev/null
+mkdir -p "$T/badpy"; printf '#!/bin/sh\necho "pyenv: version 3.10.22 is not installed" >&2; exit 1\n' > "$T/badpy/python3"; chmod +x "$T/badpy/python3"
+o=$(SIEGMEYER_OWNER="$A2" PATH="$T/badpy:$PATH" bash "$G" lock acme/owl 8); rc=$?
+assert "a holder that can't start is a setup problem naming why, never reported as andre's lock" "2:1:0" "$rc:$(grep -c 'could not start: pyenv: version 3.10.22 is not installed' <<<"$o"):$(grep -c andre <<<"$o")"
 assert "with no session to tie it to, lock is a setup problem, never a hold" "2" "$(env -u SIEGMEYER_OWNER -u CLAUDE_PID bash "$G" lock acme/owl 7 >/dev/null; echo $?)"
 
 R="$T/nest"; git init -q "$R"

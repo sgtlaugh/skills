@@ -36,7 +36,7 @@ fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
 try:
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except OSError:
-    sys.exit(1)
+    sys.exit(3)
 with open(f + '.holder', 'w') as h:
     h.write(f'{os.getpid()} {owner}\n')
 end = time.time() + 3 * 3600
@@ -82,7 +82,8 @@ case "${1:-}" in
         f=$(lock_file "$2" "$3"); mkdir -p "$LOCKS" || exit 2
         h=$(held "$f")
         [ -n "$h" ] && [ "${h#* }" = "$OWNER" ] && { echo "gates: $2#$3 already locked by this session"; exit 0; }
-        nohup python3 -I -c "$HOLD" "$f" "$OWNER" >/dev/null 2>&1 &
+        # From /, since pyenv picks python3 by the current directory's .python-version, which may name one not installed
+        (cd / && exec nohup python3 -I -c "$HOLD" "$f" "$OWNER" >/dev/null 2>"$f.err") &
         pid=$!
         # A holder writes its file only after it has the flock, so waiting for this pid's file never reports a lock it lost
         for _ in $(seq 150); do
@@ -90,9 +91,11 @@ case "${1:-}" in
             kill -0 "$pid" 2>/dev/null || break
             sleep 0.1
         done
-        kill "$pid" 2>/dev/null
+        kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; rc=$?
         h=$(held "$f")
-        if [ -n "$h" ]; then echo "gates: $2#$3 is locked by another siegmeyer run (holder ${h% *}; kill ${h% *} if that run is gone)"
+        if [ "$rc" -ne 3 ] && [ -z "$h" ]; then
+            echo "gates: the lock holder could not start: $(tail -1 "$f.err" 2>/dev/null)"; exit 2
+        elif [ -n "$h" ]; then echo "gates: $2#$3 is locked by another siegmeyer run (holder ${h% *}; kill ${h% *} if that run is gone)"
         else echo "gates: $2#$3 is locked: andre's watch or andre open is on it"; fi
         exit 1 ;;
     unlock)
@@ -105,7 +108,8 @@ case "${1:-}" in
         [ $# -ge 3 ] || usage
         [ -f "$2/requirements.txt" ] || { echo "gates: no requirements.txt - nothing to compare"; exit 0; }
         frozen=$(docker run --rm --entrypoint python3 "$3" -m pip freeze 2>/dev/null) || { echo "gates: could not read pip freeze in $3"; exit 2; }
-        python3 -I -c "$PIP_DIFF" "$2/requirements.txt" "$3" <<<"$frozen" ;;
+        req=$(cd "$2" && pwd)/requirements.txt
+        (cd / && python3 -I -c "$PIP_DIFF" "$req" "$3") <<<"$frozen" ;;
     secrets)
         [ $# -ge 3 ] || usage
         # Fixed flags: a user's color, noprefix or diff driver setting would hide lines or garble names
