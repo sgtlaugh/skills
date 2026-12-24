@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""plan.py <run dir> [--candidates]: oswald's rules over facts.json (and done-check.json) into plan.json.
+"""plan.py <run dir> [--candidates]: oswald's rules over facts.json, deploy.json and done-check.json into plan.json.
 
---candidates prints the keys that need the Done check first: your tickets in Code Review or Product Review with at
-least one PR merged and none open. Otherwise it writes plan.json:
+--candidates prints the keys the Done check agents read: your tickets in Code Review or Product Review with at least one
+PR merged and none open, whose merged PRs deploy.py found in production. Otherwise it writes plan.json:
   R1 your ticket: teammates who reviewed any of its PRs join Code Reviewers (bots, Copilot and the PR's author never)
-  R2 your ticket in Code Review, at least one PR merged and none open: Done when the Done check said done, else
-     Product Review
-  R3 your ticket in Product Review: Done when the Done check said done, waiting for deploy when it found the merge not
-     deployed (a product owner cannot fix that), else flagged for its product owner
+  R2 your ticket in Code Review, at least one PR merged and none open: Done when the Done check said done, no move when
+     it found a criterion failing (not_met: still your work), else Product Review with why it is not Done
+  R3 your ticket in Product Review: Done when the Done check said done, else listed by why: not finished (not_met),
+     waiting for deploy (not_deployed), unverified (no deploy source answered) or for its product owner (po)
   R4 a teammate's ticket where you reviewed a PR: you join its Code Reviewers
   needs_you: your open PRs with changes requested, failing checks or a conflict, each with its /siegmeyer command
-  waiting_deploy: a candidate whose merged commits the Done check found not deployed yet
-done-check.json: {"KEY": {"verdict": "done" | "po" | "not_deployed", "why": "...", "evidence": ["..."]}}
+A ticket appears once: one moved to Product Review carries its why there, not again in a list below.
+deploy.json: {"off_vpn": [KEY], "no_source": [repo], "tickets": {"KEY": {"state": "deployed" | "not_deployed" | "unverified", "why": "..."}}}
+done-check.json: {"KEY": {"verdict": "done" | "po" | "not_met", "why": "...", "evidence": ["..."]}}
 """
 import json, os, sys
+
+OUT_OF_DONE = {'po': ('po', 'for a product owner'), 'not_deployed': ('waiting_deploy', 'waiting for deploy'),
+               'unverified': ('unverified', 'unverified')}
 
 
 def candidates(f):
@@ -27,15 +31,25 @@ def candidates(f):
     return out
 
 
+def verdict_of(key, checks, deploys):
+    """(verdict, why, evidence): deploy.py's answer unless it found the ticket deployed, then the Done check's."""
+    d = deploys.get('tickets', {}).get(key) or {'state': 'unverified', 'why': 'deploy.py did not run'}
+    if d['state'] != 'deployed':
+        return d['state'], d['why'], []
+    c = checks.get(key) or {'verdict': 'po', 'why': 'the Done check did not run'}
+    verdict = c.get('verdict') if c.get('verdict') in ('done', 'not_met') else 'po'
+    return verdict, c.get('why', ''), c.get('evidence', [])
+
+
 def mine(f):
     return [t for t in f['tickets'] if t['assignee'] and t['assignee']['account_id'] == f['me']['account_id']]
 
 
-def build(f, checks):
+def build(f, checks, deploys):
     s, me, by_login = f['statuses'], f['me'], f['people']
-    plan = {'actions': [], 'po': [], 'needs_you': [], 'waiting_deploy': [], 'unpaired_reviewers': [],
-            'new_people': sorted(f"{login} = {v['name']}" for login, v in by_login.items() if v.get('new')),
-            'unpaired_teammates': f.get('unpaired', [])}
+    plan = {'actions': [], 'not_met': [], 'po': [], 'needs_you': [], 'waiting_deploy': [], 'unverified': [],
+            'unpaired_reviewers': [], 'new_people': sorted(f"{login} = {v['name']}" for login, v in by_login.items() if v.get('new')),
+            'unpaired_teammates': f.get('unpaired', []), 'off_vpn': deploys.get('off_vpn', []), 'no_source': deploys.get('no_source', [])}
     cands = set(candidates(f))
     for t in mine(f):
         reviewers = sorted({r for p in t['prs'] for r in p['reviewers'] if r != me['login']})
@@ -67,19 +81,16 @@ def build(f, checks):
                     plan['needs_you'].append({'key': t['key'], 'pr': p['url'], 'why': ', '.join(why), 'command': f"/siegmeyer {p['url']}"})
         if t['key'] not in cands:
             continue
-        c = checks.get(t['key']) or {}
-        verdict = c.get('verdict')
+        verdict, why, evidence = verdict_of(t['key'], checks, deploys)
         if verdict == 'done':
-            plan['actions'].append({'key': t['key'], 'kind': 'transition', 'from': t['status'], 'to': s['done'],
-                                    'why': c.get('why', ''), 'evidence': c.get('evidence', [])})
-            continue
-        if t['status'] == s['code_review']:
+            plan['actions'].append({'key': t['key'], 'kind': 'transition', 'from': t['status'], 'to': s['done'], 'why': why, 'evidence': evidence})
+        elif verdict == 'not_met':
+            plan['not_met'].append({'key': t['key'], 'why': why})
+        elif t['status'] == s['code_review']:
             plan['actions'].append({'key': t['key'], 'kind': 'transition', 'from': t['status'], 'to': s['product_review'],
-                                    'why': 'every PR is merged: ' + ', '.join(p['url'] for p in t['prs'] if p['state'] == 'merged')})
-        if verdict == 'not_deployed':
-            plan['waiting_deploy'].append({'key': t['key'], 'why': c.get('why', 'merged, not deployed yet')})
+                                    'why': f'{OUT_OF_DONE[verdict][1]}: {why}'})
         else:
-            plan['po'].append({'key': t['key'], 'summary': t['summary'], 'why': c.get('why') or 'the Done check did not run'})
+            plan[OUT_OF_DONE[verdict][0]].append({'key': t['key'], 'why': why})
     for t in f['tickets']:
         if (t['assignee'] or {}).get('account_id') == me['account_id'] or me['account_id'] in t['code_reviewers']:
             continue
@@ -95,14 +106,19 @@ def main():
         sys.exit(__doc__)
     run = os.path.abspath(os.path.expanduser(sys.argv[1]))
     f = json.load(open(os.path.join(run, 'facts.json')))
+    deploy_path = os.path.join(run, 'deploy.json')
+    if not os.path.exists(deploy_path):
+        sys.exit('plan: run deploy.py first')
+    deploys = json.load(open(deploy_path))
     if '--candidates' in sys.argv[2:]:
-        print('\n'.join(candidates(f)))
+        print('\n'.join(k for k in candidates(f) if deploys['tickets'].get(k, {}).get('state') == 'deployed'))
         return
     checks_path = os.path.join(run, 'done-check.json')
     checks = json.load(open(checks_path)) if os.path.exists(checks_path) else {}
-    plan = build(f, checks)
+    plan = build(f, checks, deploys)
     json.dump(plan, open(os.path.join(run, 'plan.json'), 'w'), indent=1)
-    print(f"{len(plan['actions'])} writes planned, {len(plan['po'])} for a product owner, {len(plan['needs_you'])} PRs need you")
+    print(f"{len(plan['actions'])} writes planned, {len(plan['not_met'])} not finished, {len(plan['po'])} for a product owner, "
+          f"{len(plan['unverified'])} unverified, {len(plan['needs_you'])} PRs need you")
 
 
 if __name__ == '__main__':

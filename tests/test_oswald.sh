@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for skills/oswald: gather, plan, apply, undo and report, against a stub Jira server and a stub gh
+# Tests for skills/oswald: gather, deploy, plan, apply, undo and report, against a stub Jira, Sentry and log server and a stub gh
 DIR="$(cd "$(dirname "$0")" && pwd)"
 O="$DIR/../skills/oswald"
 T=$(mktemp -d) || exit 1
@@ -28,6 +28,9 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         body = json.loads(self.rfile.read(n) or b'null') if n else None
         open(os.path.join(D, 'writes.log'), 'a').write(json.dumps({'method': self.command, 'path': self.path, 'body': body}) + '\n')
+        if self.path.endswith('/_plugins/_ppl'):
+            f = os.path.join(D, 'ppl.json')
+            return self.send(200, json.load(open(f))) if os.path.exists(f) else self.send(500, {'error': 'no ppl'})
         m = re.match(r'/rest/api/3/issue/([A-Z]+-\d+)$', self.path)
         if m and self.command == 'PUT':
             issue = os.path.join(D, f'rest_api_3_issue_{m.group(1)}.json')
@@ -59,7 +62,8 @@ python3 "$T/jira.py" "$T/jira" & JP=$!
 trap 'kill $JP 2>/dev/null; rm -rf "$T"' EXIT
 for _ in $(seq 50); do [ -s "$T/jira/port" ] && break; sleep 0.1; done
 J="$T/jira"
-jq -n --arg u "http://127.0.0.1:$(cat "$J/port")" '{jiraBaseUrl: $u, jiraEmail: "owl@barn.test", jiraApiToken: "hoot"}' > "$T/creds.json"
+U="http://127.0.0.1:$(cat "$J/port")"
+jq -n --arg u "$U" '{jiraBaseUrl: $u, jiraEmail: "owl@barn.test", jiraApiToken: "hoot", sentryAuthToken: "squawk", sentryOrg: "barn", sentryApiBase: "\($u)/sentry"}' > "$T/creds.json"
 echo '{"org": "acme", "jira": {"board": 7}}' > "$T/work.json"
 export CLAUDE_SKILLS_CREDENTIALS="$T/creds.json" CLAUDE_SKILLS_WORK="$T/work.json" OSWALD_STATE="$T/state" OSWALD_CATALOG="$T/none.md" OSWALD_RETRY_SECONDS=0
 
@@ -85,6 +89,7 @@ elif a[:2] == ['search', 'prs']:
         hits += json.load(open(f)) if os.path.exists(f) else []
     print(json.dumps(hits))
 elif a[:2] == ['pr', 'view']: show('view-' + re.sub(r'\W', '_', a[2]))
+elif a[:2] == ['run', 'list']: show('runs')
 elif a[0] == 'api': show(re.sub(r'[/?=&]', '_', next(x for x in a if x.startswith('repos/'))))
 EOF
 chmod +x "$T/bin/gh"; export PATH="$T/bin:$PATH" GHSTUB="$T/gh"
@@ -142,16 +147,55 @@ echo '{"values": [{"id": 42}, {"id": 43}]}' > "$J/rest_agile_1.0_board_7_sprint_
 assert "two active sprints stop gather with why" "1" "$(python3 -B "$O/gather.py" "$T/run2" 2>&1 | grep -c 'has 2 active sprints, oswald needs exactly one')"
 echo '{"values": [{"id": 42, "name": "Barn Sprint 9"}]}' > "$J/rest_agile_1.0_board_7_sprint_state_active.json"
 
+
+echo "=== deploy.py ==="
+cp "$T/run/facts.json" "$T/facts.bak"
+deploy() { OSWALD_CATALOG="$T/catalog.md" python3 -B "$O/deploy.py" "$T/run" 2>&1; }
+states() { jq -r '[.tickets | to_entries[] | "\(.key):\(.value.state)"] | join("|")' "$T/run/deploy.json"; }
+: > "$T/catalog.md"; out=$(deploy)
+assert "a repo with no source in the catalog leaves its tickets unverified and is named" "OWL-1:unverified|OWL-2:unverified:barn" \
+    "$(states):$(jq -r '.no_source | join(",")' "$T/run/deploy.json")"
+echo '{"default_branch": "main"}' > "$G/repos_acme_barn.json"
+echo '[{"headSha": "dep1"}]' > "$G/runs.json"
+echo '{"status": "ahead"}' > "$G/repos_acme_barn_compare_sha11...dep1.json"
+echo '{"status": "behind"}' > "$G/repos_acme_barn_compare_sha12...dep1.json"
+printf '| Repo | Production deploy workflow |\n|---|---|\n| `barn` | `ship it` |\n' > "$T/catalog.md"; out=$(deploy)
+assert "a deploy workflow's latest successful run decides: a merge in its head is deployed, one past it is not" \
+    "OWL-1:deployed|OWL-2:not_deployed:sha12 is not in the latest successful ship it run dep1" "$(states):$(jq -r '.tickets["OWL-2"].why' "$T/run/deploy.json")"
+echo '{"slug": "barn-api", "id": "11"}' > "$J/sentry_projects_barn_barn-api_.json"
+echo '[{"version": "abc1234"}]' > "$J/sentry_organizations_barn_releases__project_11_environment_production_per_page_1.json"
+echo '{"status": "identical"}' > "$G/repos_acme_barn_compare_sha11...abc1234.json"
+echo '{"status": "diverged"}' > "$G/repos_acme_barn_compare_sha12...abc1234.json"
+printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` | `barn` | `barn` |\n' > "$T/catalog.md"; out=$(deploy)
+assert "with no workflow, the Sentry project's latest production release decides" "OWL-1:deployed|OWL-2:not_deployed" "$(states)"
+echo '[]' > "$J/sentry_organizations_barn_releases__project_11_environment_production_per_page_1.json"
+jq -n '{schema: [{name: "c"}, {name: "kubernetes.container_image"}], datarows: [[5, "reg/production/barn:abc1234"], [2, "reg/production/barn:def5678"], [9, "reg/production/barnyard:0000000"]]}' > "$J/ppl.json"
+echo '{"status": "behind"}' > "$G/repos_acme_barn_compare_sha11...def5678.json"
+printf '| Key | Value |\n|---|---|\n| Log search URL | `%s` |\n| Log search PPL login | `reader:pw` |\n| VPN probe | `%s/vpn` |\n\n' "$U" "$U" > "$T/catalog.md"
+printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` | `barn` | `barn` |\n' >> "$T/catalog.md"
+: > "$J/writes.log"; out=$(deploy)
+assert "with no production release, every image the logs ran decides: one stack still on an older image is not deployed" \
+    "OWL-1:not_deployed:1:sha11 is not in production image tags in the logs def5678" "$(states | cut -d'|' -f1):$(grep -c 'barn-\*-k8s' "$J/writes.log"):$(jq -r '.tickets["OWL-1"].why' "$T/run/deploy.json")"
+echo '{"status": "ahead"}' > "$G/repos_acme_barn_compare_sha11...def5678.json"; out=$(deploy)
+assert "a merge in every running image is deployed, and another repo's image never counts" "OWL-1:deployed" "$(states | cut -d'|' -f1)"
+printf '| Key | Value |\n|---|---|\n| Log search URL | `%s` |\n| Log search PPL login | `reader:pw` |\n| VPN probe | `http://127.0.0.1:1/` |\n\n' "$U" > "$T/catalog.md"
+printf '| Sentry project(s) | Repo | Log service |\n|---|---|---|\n| `barn-api` | `barn` | `barn` |\n' >> "$T/catalog.md"
+out=$(deploy)
+assert "off VPN the logs are skipped, the tickets stay unverified and are named up front" "OWL-1:unverified|OWL-2:unverified:OWL-1,OWL-2:1" \
+    "$(states):$(jq -r '.off_vpn | join(",")' "$T/run/deploy.json"):$(grep -c 'Off VPN: the log source was skipped for OWL-1, OWL-2' <<<"$out")"
+
 echo "=== plan.py ==="
+# Both candidates deployed, so the Done check's verdict decides
+jq -n '{off_vpn: [], no_source: [], tickets: {"OWL-1": {state: "deployed", why: "", prs: []}, "OWL-2": {state: "deployed", why: "", prs: []}}}' > "$T/run/deploy.json"
 assert "the Done check runs for the Code Review ticket with every PR merged and the Product Review one" "OWL-1|OWL-2" \
     "$(python3 -B "$O/plan.py" "$T/run" --candidates | paste -sd'|' -)"
 jq -n '{"OWL-2": {verdict: "done", why: "deployed and verified", evidence: ["sha12 is in production image abc", "no OwlError in logs since"]}}' > "$T/run/done-check.json"
 python3 -B "$O/plan.py" "$T/run" >/dev/null; P="$T/run/plan.json"
 assert "R1: hawk joins OWL-1's and OWL-3's Code Reviewers (any PR he reviewed); R4: you join hawk's OWL-4; never the bot" "OWL-1:Hawk|OWL-3:Hawk|OWL-4:Owl:true" \
     "$(jq -r '[.actions[] | select(.kind == "add_reviewers") | "\(.key):\(.names | join(","))\(if .peer then ":true" else "" end)"] | join("|")' "$P")"
-assert "R2: OWL-1 with no Done verdict moves to Product Review and is flagged for its product owner; R3: OWL-2 goes to Done" \
-    "OWL-1:Product Review|OWL-2:Done:OWL-1" \
-    "$(jq -r '[.actions[] | select(.kind == "transition") | "\(.key):\(.to)"] | join("|")' "$P"):$(jq -r '[.po[].key] | join(",")' "$P")"
+assert "R2: OWL-1 with no Done verdict moves to Product Review saying why, listed nowhere else; R3: OWL-2 goes to Done" \
+    "OWL-1:Product Review|OWL-2:Done:0:for a product owner: the Done check did not run" \
+    "$(jq -r '[.actions[] | select(.kind == "transition") | "\(.key):\(.to)"] | join("|")' "$P"):$(jq '.po | length' "$P"):$(jq -r '.actions[] | select(.key == "OWL-1" and .kind == "transition") | .why' "$P")"
 assert "needs you: your PR with changes requested, with its siegmeyer command; a teammate's failing PR is theirs" "OWL-3:changes requested:/siegmeyer https://github.com/acme/barn/pull/13" \
     "$(jq -r '.needs_you[] | "\(.key):\(.why):\(.command)"' "$P")"
 jq '.tickets[1].prs += [.tickets[2].prs[0]]' "$T/run/facts.json" > "$T/f.json" && cp "$T/run/facts.json" "$T/f.bak" && mv "$T/f.json" "$T/run/facts.json"
@@ -159,16 +203,38 @@ jq '.tickets[1].status = "In Progress"' "$T/run/facts.json" > "$T/f.json" && mv 
 python3 -B "$O/plan.py" "$T/run" >/dev/null
 assert "a PR shared by two of your tickets needing you is one row naming both" "1:OWL-2, OWL-3" "$(jq '.needs_you | length' "$P"):$(jq -r '.needs_you[0].key' "$P")"
 mv "$T/f.bak" "$T/run/facts.json"
-jq '. + {"OWL-1": {verdict: "not_deployed", why: "sha11 is not in production yet"}}' "$T/run/done-check.json" > "$T/d.json" && mv "$T/d.json" "$T/run/done-check.json"
+jq -n '{"OWL-1": {verdict: "not_met", why: "criterion 2 fails: owls still uncounted"}, "OWL-2": {verdict: "not_met", why: "feeder still empty"}}' > "$T/d.json"
+cp "$T/run/done-check.json" "$T/d.bak"; mv "$T/d.json" "$T/run/done-check.json"
 python3 -B "$O/plan.py" "$T/run" >/dev/null
-assert "a merged ticket not deployed yet moves to Product Review and waits for deploy, not for a product owner" "OWL-1:0" \
-    "$(jq -r '[.waiting_deploy[].key] | join(",")' "$P"):$(jq '.po | length' "$P")"
+assert "a criterion found failing keeps the ticket where it is, listed as yours to finish" "0:OWL-1,OWL-2" \
+    "$(jq '[.actions[] | select(.kind == "transition")] | length' "$P"):$(jq -r '[.not_met[].key] | join(",")' "$P")"
+mv "$T/d.bak" "$T/run/done-check.json"
+jq '.tickets["OWL-1"] = {state: "not_deployed", why: "sha11 is not in production yet", prs: []} | .tickets["OWL-2"] = {state: "unverified", why: "barn: off VPN", prs: []}' "$T/run/deploy.json" > "$T/d.json" && mv "$T/d.json" "$T/run/deploy.json"
+python3 -B "$O/plan.py" "$T/run" >/dev/null
+assert "deploy.py's answer beats a done verdict: a Code Review ticket moves to Product Review waiting for deploy, a Product Review one is listed unverified" \
+    "OWL-1:Product Review:waiting for deploy: sha11 is not in production yet:OWL-2:0" \
+    "$(jq -r '.actions[] | select(.kind == "transition") | "\(.key):\(.to):\(.why)"' "$P"):$(jq -r '[.unverified[].key] | join(",")' "$P"):$(jq '.waiting_deploy | length' "$P")"
+assert "only deployed candidates go to the Done check agents" "" "$(python3 -B "$O/plan.py" "$T/run" --candidates)"
+jq '.tickets["OWL-2"] = {state: "not_deployed", why: "sha12 is not in production yet", prs: []} | .off_vpn = ["OWL-2"]' "$T/run/deploy.json" > "$T/d.json" && mv "$T/d.json" "$T/run/deploy.json"
+python3 -B "$O/plan.py" "$T/run" >/dev/null
+assert "a Product Review ticket not deployed waits for deploy" "OWL-2" "$(jq -r '[.waiting_deploy[].key] | join(",")' "$P")"
 
 echo "=== report.py (plan) ==="
 r=$(python3 -B "$O/report.py" "$T/run")
-assert "the plan says nothing is written yet and groups each kind" "1:1:1:1:1:1" \
-    "$(grep -c 'Planned only: run again with --apply' <<<"$r"):$(grep -c '^### Moved to Done (1)' <<<"$r"):$(grep -c '^### Moved to Product Review (1)' <<<"$r"):$(grep -c '^### Code Reviewers added (3)' <<<"$r"):$(grep -c '^### Needs you (1)' <<<"$r"):$(grep -c '^### Waiting for deploy (1)' <<<"$r")"
+assert "the plan says nothing is written yet and groups each kind" "1:1:1:1:1" \
+    "$(grep -c 'Planned only: run again with --apply' <<<"$r"):$(grep -c '^### Moved to Product Review (1)' <<<"$r"):$(grep -c '^### Code Reviewers added (3)' <<<"$r"):$(grep -c '^### Needs you (1)' <<<"$r"):$(grep -c '^### Waiting for deploy (1)' <<<"$r")"
+assert "the tickets the VPN kept from a deploy check are named up front" "1" "$(grep -c '^\*\*Off VPN:\*\* 1 tickets could not be checked for a deploy (OWL-2)' <<<"$r")"
+jq -n '{off_vpn: [], no_source: ["barn"], tickets: {"OWL-1": {state: "deployed", why: "", prs: []}, "OWL-2": {state: "deployed", why: "", prs: []}}}' > "$T/run/deploy.json"
+python3 -B "$O/plan.py" "$T/run" >/dev/null; r=$(python3 -B "$O/report.py" "$T/run")
+assert "a Done move's evidence follows its table as bullets, and a repo with no deploy source is named" "1:1:1:1" \
+    "$(grep -c '^### Moved to Done (1)' <<<"$r"):$(grep -c '^\*\*OWL-2\*\* evidence:' <<<"$r"):$(grep -c '^- no OwlError in logs since$' <<<"$r"):$(grep -c 'no deploy source in the services catalog.*: barn' <<<"$r")"
 assert "new people pairs are shown before they are saved" "1" "$(grep -c 'New pairs (saved on --apply): hawk = Hawk' <<<"$r")"
+
+jq '.needs_you += [{key: "OWL-5", pr: "https://github.com/acme/barn/pull/15", why: "a merge conflict", command: "/siegmeyer https://github.com/acme/barn/pull/15"}]' "$T/run/plan.json" > "$T/p.json"
+cp "$T/run/plan.json" "$T/p.bak"; mv "$T/p.json" "$T/run/plan.json"
+assert "two or more PRs needing you get one firelink line for all of them" "1" \
+    "$(python3 -B "$O/report.py" "$T/run" | grep -c '^All at once: `/firelink https://github.com/acme/barn/pull/13 https://github.com/acme/barn/pull/15`$')"
+mv "$T/p.bak" "$T/run/plan.json"
 
 echo "=== apply.py ==="
 : > "$J/writes.log"; out=$(python3 -B "$O/apply.py" "$T/run" 2>&1); rc=$?
@@ -246,6 +312,7 @@ echo '[{"url": "https://github.com/acme/barn/pull/12"}, {"url": "https://github.
 pr 19 open false owl "OWL-2: follow-up" owl-2-more
 echo '{"org": "acme", "jira": {"board": 7}}' > "$T/work.json"; rm -f "$T/state/people.json"
 python3 -B "$O/gather.py" "$T/run5" >/dev/null 2>&1
+jq -n '{off_vpn: [], no_source: [], tickets: {"OWL-2": {state: "deployed", why: "", prs: []}}}' > "$T/run5/deploy.json"
 assert "a bot's PRs never pair it with a teammate" "null:1" "$(jq -r '.people.Copilot // null' "$T/run5/facts.json"):$(jq -r '.unpaired | index("Wren") | if . == null then 0 else 1 end' "$T/run5/facts.json")"
 assert "a Product Review ticket with an open follow-up PR is no Done candidate" "0" "$(python3 -B "$O/plan.py" "$T/run5" --candidates | grep -c OWL-2)"
 # A PR the panel links in a repo you cannot read is listed, and the sweep goes on

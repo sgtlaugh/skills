@@ -2,6 +2,7 @@
 import base64, json, os, urllib.error, urllib.parse, urllib.request
 
 WORK = os.path.expanduser(os.environ.get('CLAUDE_SKILLS_WORK') or '~/.config/claude-skills/work.json')
+CREDENTIALS = os.path.expanduser(os.environ.get('CLAUDE_SKILLS_CREDENTIALS') or '~/.config/claude-skills/credentials.json')
 
 
 class JiraError(RuntimeError):
@@ -9,7 +10,7 @@ class JiraError(RuntimeError):
 
 
 def _creds():
-    path = os.path.expanduser(os.environ.get('CLAUDE_SKILLS_CREDENTIALS') or '~/.config/claude-skills/credentials.json')
+    path = CREDENTIALS
     try:
         c = json.load(open(path))
         return c['jiraBaseUrl'].rstrip('/'), base64.b64encode(f"{c['jiraEmail']}:{c['jiraApiToken']}".encode()).decode()
