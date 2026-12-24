@@ -11,6 +11,7 @@ JENKINS_AUTH=$(jq -r 'if .jenkinsUser and .jenkinsApiToken then "\(.jenkinsUser)
 J=<Jenkins base URL>
 ```
 Pass `-g` whenever the URL has `tree=` - its `[]{}` are curl glob syntax otherwise (`curl: (3) bad range in URL`).
+A `curl: (6)`, `(7)` or `(28)`, or a Jenkins name that resolves to no address, is the VPN or its DNS, not Jenkins: rerun the catalog's *VPN probe* and check the name resolves through the VPN's own resolver before reporting Jenkins down.
 
 1. **History - the flaky verdict comes from here, not from one build:**
    ```bash
