@@ -112,6 +112,7 @@ Common usage by workflow. Each skill's flags are in its `SKILL.md`; what it does
 /siegmeyer <PR-URL> --triage               # stop after the verdicts table: nothing edited
 /siegmeyer <PR-URL> --post                 # ... and post the replies, resolving the bot threads they close
 /siegmeyer --all                           # every listed PR in turn, then one roll-up table
+# a PR andre's watch holds is skipped; a stale test image or a secret-shaped added line stops the run
 ```
 
 **`/oswald`**
