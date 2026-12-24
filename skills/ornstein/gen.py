@@ -8,7 +8,8 @@ plan.json: {"prs": [{"pr": "owner/repo#N", "verdict": "APPROVE|COMMENT|REQUEST_C
 Drafts: drafts/<owner>_<repo>-<N>/<pending comment id>.md (a rewrite), <draft>.md (an add), reply-<id>.md (a reply).
 Every draft the fix script would post must pass voice-gate.sh first (a comment as a lead plus a collapsed evidence
 block, a reply short); one failure writes nothing. Writes fix-<round>.sh (edits the pending reviews one PR at a time
-under gough's lock for it, stamping each review body with <!-- ornstein:<round> -->, and submits none),
+under gough's lock for it, stamping each review body and each comment it keeps, rewrites or adds with a hidden
+<!-- ornstein:<round> --> line, and submits none),
 submit-<round>.sh (one line per verdict, HOLD commented out), summary.json (what happened to each pending comment)
 and crossrefs.txt (drafts citing another PR). A rebuild's kept comment with no draft is re-added as it was.
 """
@@ -20,6 +21,7 @@ sys.path.insert(0, HERE)
 from notes import NOTE
 
 FRESH = os.path.join(HERE, 'fresh.py')
+STAMP = re.compile(r'\s*<!-- ornstein:[^>]*-->\s*')
 GATE = os.path.join(HERE, '..', 'humanize', 'voice-gate.sh')
 q = shlex.quote
 
@@ -149,6 +151,14 @@ def thread_id(key, first):
     sys.exit(f'{key}: no thread starting at comment {first}')
 
 
+def stamped(drafts, name, text, stamp):
+    """The file the fix script posts: the text with its old stamp off and this round's on, so the edit box shows it."""
+    os.makedirs(f'{drafts}/post', exist_ok=True)
+    path = f'{drafts}/post/{name}.md'
+    open(path, 'w').write(STAMP.sub('\n', text).strip() + f'\n\n{stamp}\n')
+    return path
+
+
 def build(w, plan):
     out, summary = [FIX_HEADER.replace('FRESH_PY', FRESH)], []
     stamp = f'<!-- ornstein:{os.path.basename(w)} -->'
@@ -183,7 +193,7 @@ def build(w, plan):
                     if not os.path.exists(f):
                         open(f, 'w').write(text + '\n')
                     new = open(f).read().strip()
-                    s['edited' if new != text else 'kept'] += 1
+                    s['edited' if STAMP.sub('', new) != STAMP.sub('', text) else 'kept'] += 1
                 else:
                     s['notes_deleted' if NOTE.search(text) else 'deleted'] += 1
         else:
@@ -200,11 +210,13 @@ def build(w, plan):
                 if i in dels:
                     continue
                 f = f'{drafts}/{i}.md'
-                if os.path.exists(f) and open(f).read().strip() != text:
-                    out.append(f'update {q(node)} {q(f)}')
+                new = open(f).read().strip() if os.path.exists(f) else text
+                if STAMP.sub('', new) != STAMP.sub('', text):
                     s['edited'] += 1
+                    out.append(f"update {q(node)} {q(stamped(drafts, str(i), new, stamp))}")
                 else:
                     s['kept'] += 1
+                    out.append(f"update {q(node)} {q(stamped(drafts, f'{i}-kept', text, stamp))}")
             for f in glob.glob(f'{drafts}/[0-9]*.md'):
                 if int(os.path.basename(f)[:-3]) not in cm:
                     sys.exit(f'{key}: draft {os.path.basename(f)} is for a comment no longer pending')
@@ -212,14 +224,16 @@ def build(w, plan):
                 out.append(f'body {q(rnode)} {q(marker)}')
         review = rn if p.get('rebuild') else q(rn)
         for a in p.get('adds', []):
-            body_file = q(f"{drafts}/{a['draft']}.md")
+            text = open(f"{drafts}/{a['draft']}.md").read()
+            kept = a.get('from') and a['from'] in cm and STAMP.sub('', text.strip()) == STAMP.sub('', cm[a['from']][1])
+            body_file = q(stamped(drafts, f"{a['draft']}-kept" if kept else a['draft'], text, stamp))
             start = f" {int(a['start'])}" if a.get('start') else ''
             out.append(f"add {review} {q(a['path'])} {int(a['line'])} {body_file}{start}")
             if not a.get('from'):
                 s['new'] += 1
                 s['nits'] += bool(a.get('nit'))
         for first in p.get('replies', []):
-            reply_file = q(f'{drafts}/reply-{first}.md')
+            reply_file = q(stamped(drafts, f'reply-{first}', open(f'{drafts}/reply-{first}.md').read(), stamp))
             out.append(f"reply {review} {q(thread_id(key, int(first)))} {reply_file} {q(key)} {int(first)} {q(dumped_at(w, key))}")
         summary.append(s)
         out_all += [f'{fn}() {{'] + [f'  {line}' for line in out] + ['}', f'apply {q(key)} {fn}']
@@ -245,7 +259,8 @@ def cross_refs(fix):
     """One line per posted draft that links to a PR other than its own, with that PR's state and head now."""
     lines, heads = [], {}
     for draft in sorted({t for line in fix for t in line.split() if t.endswith('.md') and '/drafts/' in t and not t.endswith('marker.md')}):
-        own = os.path.basename(os.path.dirname(draft))
+        folder = os.path.dirname(draft)
+        own = os.path.basename(os.path.dirname(folder) if os.path.basename(folder) == 'post' else folder)
         for owner, repo, n in sorted(set(re.findall(r'github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)', open(draft).read()))):
             if f'{owner}_{repo}-{n}' == own:
                 continue
@@ -259,15 +274,17 @@ def cross_refs(fix):
 
 
 def gate(fix):
-    """The drafts the fix script posts that fail the voice gate, each with what the gate said."""
+    """The drafts the fix script posts that fail the voice gate, each with what the gate said; a kept comment is
+    gough's text as it was, so it is not judged again."""
     bad = []
     for line in (x.strip() for x in fix):
         for t in shlex.split(line, comments=False) if line and not line.startswith(('#', 'R=', 'echo', 'apply')) else []:
-            if '/drafts/' not in t or not t.endswith('.md') or t.endswith('marker.md'):
+            if '/drafts/' not in t or not t.endswith('.md') or t.endswith(('marker.md', '-kept.md')):
                 continue
             flags = ['--max-chars', '200', '--max-sentences', '2'] if os.path.basename(t).startswith('reply-') else \
                 ['--max-chars', '200', '--max-sentences', '3', '--evidence-max', '600']
-            r = subprocess.run(['bash', GATE, *flags, t], capture_output=True, text=True)
+            # The stamp is an HTML comment nobody reads, so it counts toward no limit
+            r = subprocess.run(['bash', GATE, *flags], input=STAMP.sub('\n', open(t).read()).strip(), capture_output=True, text=True)
             if r.returncode:
                 bad.append(f"{t}: {r.stdout.strip() or r.stderr.strip()}")
     return bad

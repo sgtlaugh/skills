@@ -2,7 +2,7 @@
 """verify.py <round dir> [--known <file>]: after the fix script ran, check every pending review the round touched.
 
 A review passes when it sits on the PR's head, holds no gough note and no em dash, its body is the round's stamp
-(after gough's marker, if any) and nothing else, and it holds as many comments as the plan left (a reply the fix
+(after gough's marker, if any) and nothing else, every comment carries the stamp, and it holds as many comments as the plan left (a reply the fix
 script skipped, or a run cut short, shows here). Writes verify.json beside the plan for the report.
 Each passing review id goes into --known at once: a gough re-review made after this point must scan as NEW.
 Exit 1 when any review fails, with the reasons.
@@ -31,6 +31,7 @@ def check(key, me, expected, stamp):
     bodies = [('body', r['body'] or '')] + [(str(c['databaseId']), c['body'] or '') for c in r['comments']['nodes']]
     bad += [f'gough note left in {where}' for where, b in bodies if NOTE.search(b)]
     bad += [f'em dash in {where}' for where, b in bodies if '\u2014' in b]
+    bad += [f'comment {where} has no ornstein stamp' for where, b in bodies[1:] if stamp not in b]
     body = (r['body'] or '').strip()
     if stamp not in body:
         bad.append('no ornstein stamp in the review body: the fix script did not reach it')

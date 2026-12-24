@@ -116,10 +116,12 @@ jq -n '{prs: [{pr: "acme/owl#1", verdict: "COMMENT", reason: "the retry can doub
     adds: [{draft: "new-1", path: "owl.py", line: 30, start: null, from: null, nit: true}], replies: [900]}]}' > "$T/round/plan.json"
 (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null); rc=$?
 F="$T/round/fix-round.sh"
-assert "the fix script deletes the gough note, rewrites only the changed comment, resets the body to the marker" "0:1:1:0:1" \
-    "$rc:$(grep -c '^  del acme/owl 102$' "$F"):$(grep -c "^  update PRRC_b $T/round/drafts/acme_owl-1/101.md$" "$F"):$(grep -c '^  update PRRC_a' "$F"):$(grep -c "^  body PRR_mine $T/round/drafts/acme_owl-1/marker.md$" "$F")"
+assert "the fix script deletes the gough note, rewrites the changed comment, stamps the kept one, resets the body" "0:1:1:1:1" \
+    "$rc:$(grep -c '^  del acme/owl 102$' "$F"):$(grep -c "^  update PRRC_b $T/round/drafts/acme_owl-1/post/101.md$" "$F"):$(grep -c "^  update PRRC_a $T/round/drafts/acme_owl-1/post/100-kept.md$" "$F"):$(grep -c "^  body PRR_mine $T/round/drafts/acme_owl-1/marker.md$" "$F")"
 assert "it adds the nit on its line and replies on the thread with the freshness args" "1:1" \
-    "$(grep -c "^  add PRR_mine owl.py 30 $T/round/drafts/acme_owl-1/new-1.md$" "$F"):$(grep -cF "  reply PRR_mine PRRT_900 $T/round/drafts/acme_owl-1/reply-900.md 'acme/owl#1' 900 $first" "$F")"
+    "$(grep -c "^  add PRR_mine owl.py 30 $T/round/drafts/acme_owl-1/post/new-1.md$" "$F"):$(grep -cF "  reply PRR_mine PRRT_900 $T/round/drafts/acme_owl-1/post/reply-900.md 'acme/owl#1' 900 $first" "$F")"
+assert "each posted copy is the text plus the round's hidden stamp, so a comment's edit box shows it" "Does the retry count an owl twice when the first write times out?||<!-- ornstein:round -->" \
+    "$(paste -sd'|' - < "$T/round/drafts/acme_owl-1/post/101.md")"
 assert "the body becomes gough's marker plus the round's stamp, and the fix script never submits" "<!-- gough:$HEAD -->|<!-- ornstein:round -->:0" \
     "$(paste -sd'|' - < "$T/round/drafts/acme_owl-1/marker.md"):$(grep -c '/events' "$F")"
 assert "summary counts kept, edited, deleted, the gough note apart, a new nit and a reply" "1:1:0:1:1:1:1" \
@@ -135,6 +137,11 @@ assert "a PR that fails stops at its first error and leaves the next PR to run" 
 if command -v flock >/dev/null; then
     assert "it takes gough's lock for the PR, by the file name gough uses" "1" "$([ -e "$GOUGH_STATE/locks/pr-a_b_2" ] && echo 1)"
 fi
+printf 'Swallowed timeout, see [the owl PR](https://github.com/acme/owl/pull/1).\n\n<!-- ornstein:r0 -->\n' > "$T/round/drafts/acme_owl-1/100.md"
+(cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null)
+assert "an earlier round's stamp is replaced, never stacked, and a link to the PR itself is no cross-reference" "1:0:0" \
+    "$(grep -c 'ornstein:round' "$T/round/drafts/acme_owl-1/post/100.md"):$(grep -c 'ornstein:r0' "$T/round/drafts/acme_owl-1/post/100.md"):$(grep -c . "$T/round/crossrefs.txt")"
+echo "Swallowed timeout." > "$T/round/drafts/acme_owl-1/100.md"; (cd "$T" && python3 -B "$O/gen.py" "$T/round" >/dev/null)
 cp "$F" "$T/fix.ok"; printf 'Long dash here \xe2\x80\x94 and more.\n' > "$T/round/drafts/acme_owl-1/new-1.md"
 err=$(cd "$T" && python3 -B "$O/gen.py" "$T/round" 2>&1); rc=$?
 assert "a draft that fails the voice gate stops gen, names the file and the gate's reason, and writes no script" "1:1:1:same" \
@@ -165,6 +172,11 @@ assert "a review body of your own is replaced by the stamp alone, since the subm
     "$(grep -c '^  body PRR_mine ' "$F"):$(cat "$T/round/drafts/acme_owl-1/marker.md")"
 cp "$T/d.bak" "$D"
 
+long=$(printf 'The perch lock is never renewed once a forced run passes its first hour, so two runs trim at once. %.0s' 1 2 3)
+mkdir -p "$T/g/drafts/x/post"; printf '%s\n\n<!-- ornstein:round -->\n' "$long" | tee "$T/g/drafts/x/post/5-kept.md" > "$T/g/drafts/x/post/5.md"
+gk=$(cd "$O" && python3 -B -c 'import sys, gen; print(len(gen.gate(sys.argv[1:])))' "  update N $T/g/drafts/x/post/5-kept.md" "  update N $T/g/drafts/x/post/5.md")
+assert "a kept comment of gough's is posted as it was, not judged again; the same text as a rewrite is" "1" "$gk"
+
 echo "=== report.py ==="
 jq -n '[{pr: "acme/owl#1", verdict: "REQUEST_CHANGES", reason: "the retry double-counts", kept: 1, edited: 2, deleted: 1, notes_deleted: 1, new: 1, nits: 1, replies: 0, rebuilt: false},
     {pr: "acme/owl#2", verdict: "APPROVE", reason: "nothing left", kept: 0, edited: 0, deleted: 2, notes_deleted: 0, new: 0, nits: 0, replies: 0, rebuilt: false},
@@ -182,7 +194,7 @@ echo "=== verify.py ==="
 jq -n '{prs: [{pr: "acme/owl#1"}, {pr: "acme/owl#2"}, {pr: "acme/owl#5", discard: true}]}' > "$T/round/plan.json"
 jq -n '[{pr: "acme/owl#1", kept: 1, edited: 0, new: 0, replies: 0}, {pr: "acme/owl#2", kept: 1, edited: 1, new: 1, replies: 0}]' > "$T/round/summary.json"
 pend 11 "$HEAD" "<!-- gough:$HEAD -->
-<!-- ornstein:round -->" '["Clean comment."]' > "$S/graphql-owl-1.json"
+<!-- ornstein:round -->" '["Clean comment.\n\n<!-- ornstein:round -->"]' > "$S/graphql-owl-1.json"
 pend 22 "0ldc0mmit" "<!-- gough:$HEAD -->\nleft-over summary" '["Has a dash \u2014 here.", "> **gough** - Delete this comment before you submit."]' > "$S/graphql-owl-2.json"
 : > "$T/known2.txt"
 out=$(python3 -B "$O/verify.py" "$T/round" --known "$T/known2.txt"); rc=$?
@@ -191,6 +203,7 @@ assert "a clean review passes and is recorded; one off head, with a note, a dash
 assert "the failure names each problem, the plan's comment count among them, and a discarded PR is not checked" "1:1:1:1:1:0" \
     "$(grep -c '2 pending comments, the plan left 3' <<<"$out"):$(grep -c 'FAIL acme/owl#2: on 0ldc0mm, head is a1b2c3d' <<<"$out"):$(grep -c 'em dash in 100' <<<"$out"):$(grep -c 'gough note left in 101' <<<"$out"):$(grep -c 'no ornstein stamp in the review body' <<<"$out"):$(grep -c 'owl#5' <<<"$out")"
 r=$(python3 -B "$O/report.py" "$T/round" 2>/dev/null || true)
+assert "a comment without the round's stamp fails verify by its id" "1" "$(grep -c 'comment 100 has no ornstein stamp' <<<"$out")"
 assert "verify.json records each PR's result for the report" "ok:1" \
     "$(jq -r '.["acme/owl#1"]' "$T/round/verify.json"):$(jq -r '.["acme/owl#2"]' "$T/round/verify.json" | grep -c 'no ornstein stamp')"
 
