@@ -130,7 +130,7 @@ assert "the submit script files the PR under its verdict" "1" "$(sed -n '/^# Com
 bash -n "$F" && bash -n "$T/round/submit-round.sh"; assert "both scripts parse" "0" "$?"
 assert "each PR's edits run as their own function through apply, and the script ends on the failure count" "1:1:1" \
     "$(grep -c '^pr_1() {$' "$F"):$(grep -c "^apply 'acme/owl#1' pr_1$" "$F"):$(grep -c '^\[ "\$failed" -eq 0 \]' "$F")"
-iso=$(GOUGH_STATE="$GOUGH_STATE" bash -c 'source <(sed -n "/^failed=0$/,/^}$/p" "$1"); pr_bad() { false; echo after; }; pr_ok() { echo did; }
+iso=$(GOUGH_STATE="$GOUGH_STATE" bash -c 'eval "$(sed -n "/^failed=0$/,/^}$/p" "$1")"; pr_bad() { false; echo after; }; pr_ok() { echo did; }
     apply a/b#1 pr_bad; apply a/b#2 pr_ok; echo "failed=$failed"' _ "$F" 2>&1)
 assert "a PR that fails stops at its first error and leaves the next PR to run" "0:1:1:failed=1" \
     "$(grep -c '^after$' <<<"$iso"):$(grep -c 'FAILED (exit 1)' <<<"$iso"):$(grep -c '^did$' <<<"$iso"):$(tail -1 <<<"$iso")"
