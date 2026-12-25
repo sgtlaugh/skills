@@ -10,7 +10,8 @@ usage() {
     cat >&2 <<'U'
 usage: gates.sh lock <owner/repo> <n>          hold the PR's lock (andre's watch takes the same one) while this session lives
        gates.sh unlock <owner/repo> <n>        release this session's hold
-       gates.sh stale <dir> <image>             the image's Python packages against <dir>/requirements.txt
+       gates.sh stale <dir> <image> [<base>]    the image's Python packages against <dir>/requirements.txt;
+                                                one only behind <base>, whose pins the image matches, passes
        gates.sh secrets <dir> <base>            lines added since <base> that look like a secret, as file:line
        gates.sh entangled <dir> <base> <path:line>...
                                                 each flagged ask's path:line (as at <base>) the commits since <base>
@@ -109,7 +110,13 @@ case "${1:-}" in
         [ -f "$2/requirements.txt" ] || { echo "gates: no requirements.txt - nothing to compare"; exit 0; }
         frozen=$(docker run --rm --entrypoint python3 "$3" -m pip freeze 2>/dev/null) || { echo "gates: could not read pip freeze in $3"; exit 2; }
         req=$(cd "$2" && pwd)/requirements.txt
-        (cd / && python3 -I -c "$PIP_DIFF" "$req" "$3") <<<"$frozen" ;;
+        why=$( (cd / && python3 -I -c "$PIP_DIFF" "$req" "$3") <<<"$frozen") && { echo "$why"; exit 0; }
+        # A branch behind its base pins what the base used to: the rebase brings the base's pins, and the check after it decides
+        if [ -n "${4:-}" ] && git -C "$2" show "$4:requirements.txt" > "$req.base" 2>/dev/null \
+            && (cd / && python3 -I -c "$PIP_DIFF" "$req.base" "$3") <<<"$frozen" >/dev/null; then
+            rm -f "$req.base"; echo "gates: requirements.txt is behind $4, which $3 matches - the check after the rebase decides"; exit 0
+        fi
+        rm -f "$req.base"; echo "$why"; exit 1 ;;
     secrets)
         [ $# -ge 3 ] || usage
         # Fixed flags: a user's color, noprefix or diff driver setting would hide lines or garble names

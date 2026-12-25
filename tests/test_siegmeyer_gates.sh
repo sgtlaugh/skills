@@ -79,6 +79,13 @@ printf 'Flask==3.0.0\nweasy_print==62.3\nargparse==1.4.0 # backport\n' > "$R/req
 printf 'flask==3.0.0\nweasy-print==61.0\n' > "$T/freeze"
 o=$(PATH="$T/bin:$PATH" bash "$G" stale "$R" owl-image); rc=$?
 assert "an image behind requirements.txt stops the tests, naming the package" "1:1" "$rc:$(grep -c 'owl-image differs from requirements.txt (weasy-print)' <<<"$o")"
+printf 'Flask==3.0.0\nweasy_print==61.0\n' > "$R/requirements.txt"; git -C "$R" add requirements.txt; g commit -qm "chore: pins"; PINNED=$(g rev-parse HEAD)
+printf 'Flask==3.0.0\nweasy_print==60.0\n' > "$R/requirements.txt"
+o=$(PATH="$T/bin:$PATH" bash "$G" stale "$R" owl-image "$PINNED"); rc=$?
+assert "a branch only behind a base the image matches passes, and says the post-rebase check decides" "0:1" "$rc:$(grep -c 'behind .*, which owl-image matches' <<<"$o")"
+printf 'flask==3.0.0\nweasy-print==59.0\n' > "$T/freeze"
+assert "an image behind both the branch and the base still stops" "1" "$(PATH="$T/bin:$PATH" bash "$G" stale "$R" owl-image "$PINNED" >/dev/null; echo $?)"
+printf 'Flask==3.0.0\nweasy_print==62.3\nargparse==1.4.0 # backport\n' > "$R/requirements.txt"
 printf 'flask==3.0.0\nweasy-print==62.3\n' > "$T/freeze"
 assert "a matching image passes; names are compared normalized, a stdlib backport skipped" "0" "$(PATH="$T/bin:$PATH" bash "$G" stale "$R" owl-image >/dev/null; echo $?)"
 rm "$R/requirements.txt"
