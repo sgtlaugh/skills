@@ -25,7 +25,8 @@ OWNER="${SIEGMEYER_OWNER:-${CLAUDE_PID:-}}"
 # held <file>: "<pid> <owner>" of a live holder of <file>; a reused pid runs something else
 held() {
     local p o; read -r p o 2>/dev/null < "$1.holder" || return 0
-    case "$(ps -o args= -p "$p" 2>/dev/null)" in *python3*"$1"*) echo "$p $o" ;; esac
+    # macOS python3 runs as .../Python.app/Contents/MacOS/Python, so a lowercase python3 match misses a live holder
+    case "$(ps -ww -o args= -p "$p" 2>/dev/null)" in *[Pp]ython*"$1"*) echo "$p $o" ;; esac
 }
 
 # Python's flock is flock(2), the lock andre's flock(1) takes, and macOS ships no flock(1).
