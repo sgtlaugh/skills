@@ -2,7 +2,8 @@
 """report.py <run dir>: what oswald plans (before --apply) or did (after), grouped for reading at a glance.
 
 Before apply.py runs it reads plan.json alone; after, results.json says what each write did. Sections with nothing
-in them are left out; a Done move's evidence follows its table as bullets; the run dir and the undo command close it.
+in them are left out; a Done move's evidence follows its table as bullets, with whether its --note comment passed the voice
+gate; the run dir and the undo command close it.
 """
 import json, os, sys
 
@@ -61,7 +62,16 @@ def main():
         print('\n'.join(table(head, rows)))
         if title.startswith('Moved to Done'):
             for a in done:
-                print(f"**{a['key']}** evidence:\n" + '\n'.join(f'- {e}' for e in a.get('evidence') or ['none given']) + '\n')
+                print(f"**{a['key']}** evidence:\n" + '\n'.join(f'- {e}' for e in a.get('evidence') or ['none given']))
+                r = (results or {}).get((a['key'], 'note'))
+                g = a.get('note_gate', 'missing')
+                if r:
+                    print({'posted': '- Comment: posted'}.get(r['result'], f"- Comment: {r['result']}, {r['detail']}") + '\n')
+                elif results is not None:
+                    print('- Comment: none posted this run\n')
+                else:
+                    print({'clean': '- Comment for --note: voice gate clean', 'missing': '- Comment for --note: none written, so none is posted'}.get(
+                        g, f'- Comment for --note: not posted, the voice gate found {g}') + '\n')
         if title.startswith('Needs you') and len(plan['needs_you']) > 1:
             print('All at once: `/firelink ' + ' '.join(n['pr'] for n in plan['needs_you']) + '`\n')
     people = [f'New pairs ({"saved" if results is not None else "saved on --apply"}): ' + ', '.join(plan['new_people'])] if plan['new_people'] else []

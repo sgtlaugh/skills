@@ -45,7 +45,7 @@ Each run lives in `~/.local/state/oswald/runs/<YYYYMMDD-HHMM>/` (state, not a ca
 > 3. **Evidence.** For each acceptance criterion (or, with none written, the ticket's stated problem), show evidence that it holds in production: the code at the deployed SHA (file:line), logs through the log search skill `services.md` names (an error gone since the deploy, with the query and counts before and after), a data query showing the expected records, or a Sentry issue with no events since the release. A criterion the evidence shows failing -> verdict `not_met`, naming it and what fails. A criterion with no evidence -> verdict `po`, naming it.
 > 4. **Report** as JSON: `{"verdict": "done" | "po" | "not_met", "kind": "engineer" | "product", "why": "<one line>", "evidence": ["<one line each, with its link or query>"], "claims": ["<one line each: the facts the verdict rests on>"]}`. The claims hold one line per criterion's evidence.
 
-Then run `/darkmoon --claims` on each `done` verdict's claims. Any claim Refuted, Weak or Can't-determine turns that verdict into `po`, with the claim as the why. Write the verdicts to `<run>/done-check.json`, for example `{"OWL-12": {"verdict": "po", "why": "criterion 2 has no evidence", "evidence": []}}`.
+Then run `/darkmoon --claims` on each `done` verdict's claims. Any claim Refuted, Weak or Can't-determine turns that verdict into `po`, with the claim as the why. Write the verdicts to `<run>/done-check.json`, for example `{"OWL-12": {"verdict": "po", "why": "criterion 2 has no evidence", "evidence": []}}`. A `done` verdict also carries `note`, the Markdown comment `--note` posts; `plan.py` runs `~/.claude/skills/humanize/voice-gate.sh` on it, and a note the gate rejects is not posted (the report shows its violations).
 
 ### Step 4 - Plan
 
@@ -62,7 +62,7 @@ Without `--apply`, skip to Step 6: no Jira writes. With it, `python3 ~/.claude/s
 
 ### Step 6 - Report
 
-Show `python3 ~/.claude/skills/oswald/report.py <run>` raw: the sprint, an Off VPN line naming the tickets the VPN kept from a deploy check, then Moved to Done (its evidence as bullets under the table), Moved to Product Review (why not Done), Not finished (yours), Code Reviewers added (yours and on teammates' tickets), For a product owner (what is missing), Unverified, Waiting for deploy, Needs you (the `/siegmeyer` commands and one `/firelink` line), and People and setup (new pairs, reviewers or teammates with no pair, repos with no deploy source). Before `--apply` it says the writes are planned only; after, each row says what happened, and the undo command closes it.
+Show `python3 ~/.claude/skills/oswald/report.py <run>` raw: the sprint, an Off VPN line naming the tickets the VPN kept from a deploy check, then Moved to Done (its evidence as bullets under the table, and whether its `--note` comment passed the voice gate or was posted), Moved to Product Review (why not Done), Not finished (yours), Code Reviewers added (yours and on teammates' tickets), For a product owner (what is missing), Unverified, Waiting for deploy, Needs you (the `/siegmeyer` commands and one `/firelink` line), and People and setup (new pairs, reviewers or teammates with no pair, repos with no deploy source). Before `--apply` it says the writes are planned only; after, each row says what happened, and the undo command closes it.
 
 ## Undo
 

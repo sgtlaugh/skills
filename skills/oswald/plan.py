@@ -12,9 +12,12 @@ PR merged and none open, whose merged PRs deploy.py found in production. Otherwi
   needs_you: your open PRs with changes requested, failing checks or a conflict, each with its /siegmeyer command
 A ticket appears once: one moved to Product Review carries its why there, not again in a list below.
 deploy.json: {"off_vpn": [KEY], "no_source": [repo], "tickets": {"KEY": {"state": "deployed" | "not_deployed" | "unverified", "why": "..."}}}
-done-check.json: {"KEY": {"verdict": "done" | "po" | "not_met", "why": "...", "evidence": ["..."]}}
+done-check.json: {"KEY": {"verdict": "done" | "po" | "not_met", "why": "...", "evidence": ["..."], "note": "<Markdown>"}}
+A done verdict's note is the comment --note posts; the humanize voice gate checks it here, and only a clean one is posted.
 """
-import json, os, sys
+import json, os, re, subprocess, sys
+
+VOICE_GATE = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'humanize', 'voice-gate.sh')
 
 OUT_OF_DONE = {'po': ('po', 'for a product owner'), 'not_deployed': ('waiting_deploy', 'waiting for deploy'),
                'unverified': ('unverified', 'unverified')}
@@ -39,6 +42,19 @@ def verdict_of(key, checks, deploys):
     c = checks.get(key) or {'verdict': 'po', 'why': 'the Done check did not run'}
     verdict = c.get('verdict') if c.get('verdict') in ('done', 'not_met') else 'po'
     return verdict, c.get('why', ''), c.get('evidence', [])
+
+
+def gate(note):
+    """'clean', 'missing', or the voice gate's violations joined by '; '."""
+    if not (note or '').strip():
+        return 'missing'
+    # The gate accepts GitHub's owner/repo#N autolink, which Jira renders as plain text
+    if re.search(r'(?<![\w/])[\w.-]+/[\w.-]+#\d+\b', re.sub(r'\[[^\]]*\]\([^)]*\)', '', note)):
+        return 'PR shorthand owner/repo#N is not a link in Jira - link the full PR URL'
+    out = subprocess.run(['bash', VOICE_GATE], input=note, capture_output=True, text=True)
+    if out.returncode == 0:
+        return 'clean'
+    return '; '.join(l.removeprefix('comment: ') for l in out.stdout.splitlines() if l.strip()) or out.stderr.strip() or f'exit {out.returncode}'
 
 
 def mine(f):
@@ -83,7 +99,9 @@ def build(f, checks, deploys):
             continue
         verdict, why, evidence = verdict_of(t['key'], checks, deploys)
         if verdict == 'done':
-            plan['actions'].append({'key': t['key'], 'kind': 'transition', 'from': t['status'], 'to': s['done'], 'why': why, 'evidence': evidence})
+            note = (checks.get(t['key']) or {}).get('note', '')
+            plan['actions'].append({'key': t['key'], 'kind': 'transition', 'from': t['status'], 'to': s['done'], 'why': why, 'evidence': evidence,
+                                    'note': note, 'note_gate': gate(note)})
         elif verdict == 'not_met':
             plan['not_met'].append({'key': t['key'], 'why': why})
         elif t['status'] == s['code_review']:

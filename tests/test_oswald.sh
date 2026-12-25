@@ -189,7 +189,10 @@ echo "=== plan.py ==="
 jq -n '{off_vpn: [], no_source: [], tickets: {"OWL-1": {state: "deployed", why: "", prs: []}, "OWL-2": {state: "deployed", why: "", prs: []}}}' > "$T/run/deploy.json"
 assert "the Done check runs for the Code Review ticket with every PR merged and the Product Review one" "OWL-1|OWL-2" \
     "$(python3 -B "$O/plan.py" "$T/run" --candidates | paste -sd'|' -)"
-jq -n '{"OWL-2": {verdict: "done", why: "deployed and verified", evidence: ["sha12 is in production image abc", "no OwlError in logs since"]}}' > "$T/run/done-check.json"
+NOTE='The feeder fix is live in production, and every owl gets breakfast now.
+
+- [`feed.py:12`](https://github.com/acme/barn/blob/abc1234def/feed.py#L12) fills the feeder before dawn.'
+jq -n --arg n "$NOTE" '{"OWL-2": {verdict: "done", why: "deployed and verified", evidence: ["sha12 is in production image abc", "no OwlError in logs since"], note: $n}}' > "$T/run/done-check.json"
 python3 -B "$O/plan.py" "$T/run" >/dev/null; P="$T/run/plan.json"
 assert "R1: hawk joins OWL-1's and OWL-3's Code Reviewers (any PR he reviewed); R4: you join hawk's OWL-4; never the bot" "OWL-1:Hawk|OWL-3:Hawk|OWL-4:Owl:true" \
     "$(jq -r '[.actions[] | select(.kind == "add_reviewers") | "\(.key):\(.names | join(","))\(if .peer then ":true" else "" end)"] | join("|")' "$P")"
@@ -230,6 +233,16 @@ assert "a Done move's evidence follows its table as bullets, and a repo with no 
     "$(grep -c '^### Moved to Done (1)' <<<"$r"):$(grep -c '^\*\*OWL-2\*\* evidence:' <<<"$r"):$(grep -c '^- no OwlError in logs since$' <<<"$r"):$(grep -c 'no deploy source in the services catalog.*: barn' <<<"$r")"
 assert "new people pairs are shown before they are saved" "1" "$(grep -c 'New pairs (saved on --apply): hawk = Hawk' <<<"$r")"
 
+assert "the plan carries a Done move's note with the voice gate's verdict" "clean" "$(jq -r '.actions[] | select(.key == "OWL-2" and .kind == "transition") | .note_gate' "$P")"
+jq '.["OWL-2"].note = "Moved to Done:\n\n- feed.py:12 fills it"' "$T/run/done-check.json" > "$T/d.json"
+cp "$T/run/done-check.json" "$T/d.bak"; mv "$T/d.json" "$T/run/done-check.json"; python3 -B "$O/plan.py" "$T/run" >/dev/null
+assert "a note the voice gate rejects carries its violations, and the report says it won't be posted" "1:1" \
+    "$(jq -r '.actions[] | select(.key == "OWL-2" and .kind == "transition") | .note_gate' "$P" | grep -c 'is not a link')":"$(python3 -B "$O/report.py" "$T/run" | grep -c 'Comment for --note: not posted, the voice gate found')"
+jq 'del(.["OWL-2"].note)' "$T/d.bak" > "$T/run/done-check.json"; python3 -B "$O/plan.py" "$T/run" >/dev/null
+assert "a Done verdict with no note plans no comment" "missing" "$(jq -r '.actions[] | select(.key == "OWL-2" and .kind == "transition") | .note_gate' "$P")"
+jq '.["OWL-2"].note = "The feeder fix shipped in acme/barn#15 and runs in production."' "$T/d.bak" > "$T/run/done-check.json"; python3 -B "$O/plan.py" "$T/run" >/dev/null
+assert "a PR written as owner/repo#N is rejected: Jira renders it as plain text" "1" "$(jq -r '.actions[] | select(.key == "OWL-2" and .kind == "transition") | .note_gate' "$P" | grep -c 'PR shorthand')"
+mv "$T/d.bak" "$T/run/done-check.json"; python3 -B "$O/plan.py" "$T/run" >/dev/null
 jq '.needs_you += [{key: "OWL-5", pr: "https://github.com/acme/barn/pull/15", why: "a merge conflict", command: "/siegmeyer https://github.com/acme/barn/pull/15"}]' "$T/run/plan.json" > "$T/p.json"
 cp "$T/run/plan.json" "$T/p.bak"; mv "$T/p.json" "$T/run/plan.json"
 assert "two or more PRs needing you get one firelink line for all of them" "1" \
@@ -247,8 +260,8 @@ echo '{"transitions": [{"id": "t-done", "to": {"name": "Done"}}, {"id": "t-pr", 
 out=$(python3 -B "$O/apply.py" "$T/run" --apply --note 2>&1); rc=$?
 assert "apply grows Code Reviewers with an update add, never a fields PUT" "3:0" \
     "$(grep -c '"add": {"accountId"' "$J/writes.log"):$(grep -c '"fields"' "$J/writes.log")"
-assert "it moves each ticket by its transition and notes Done's evidence in a comment" "0:Product Review:Done:1" \
-    "$rc:$(jq -r .fields.status.name "$J/rest_api_3_issue_OWL-1.json"):$(jq -r .fields.status.name "$J/rest_api_3_issue_OWL-2.json"):$(grep -c 'issue/OWL-2/comment' "$J/writes.log")"
+assert "it moves each ticket by its transition and posts Done's gated note as the comment" "0:Product Review:Done:1:1" \
+    "$rc:$(jq -r .fields.status.name "$J/rest_api_3_issue_OWL-1.json"):$(jq -r .fields.status.name "$J/rest_api_3_issue_OWL-2.json"):$(grep -c 'issue/OWL-2/comment' "$J/writes.log"):$(grep 'issue/OWL-2/comment' "$J/writes.log" | grep -c 'abc1234def/feed.py#L12')"
 assert "changes.json records every write for undo, and people.json keeps the new pair" "5:acc-hawk" \
     "$(jq length "$T/run/changes.json"):$(jq -r '.hawk.account_id' "$T/state/people.json")"
 : > "$J/writes.log"; out=$(python3 -B "$O/apply.py" "$T/run" --apply 2>&1)
@@ -256,6 +269,8 @@ assert "a rerun writes nothing: each write sees it is already true" "0:5" "$(gre
 
 echo "=== report.py (applied) ==="
 r=$(python3 -B "$O/report.py" "$T/run")
+assert "after apply the report says the comment went up, not just that it passed the gate" "0:1" \
+    "$(grep -c 'Comment for --note' <<<"$r"):$(grep -c '^- Comment: none posted this run$' <<<"$r")"
 assert "after apply each row says what happened, and the undo command closes the report" "0:1" \
     "$(grep -c 'Planned only' <<<"$r"):$(grep -c 'undo: `python3 ~/.claude/skills/oswald/undo.py' <<<"$r")"
 
@@ -294,11 +309,18 @@ assert "undo leaves a ticket that moved on since alone, and says so" "1:1" "$rc:
 echo "=== review fixes ==="
 # A failed evidence comment never hides the Done move from undo
 echo '{"key": "OWL-2", "id": "2", "fields": {"summary": "Hoot OWL-2", "status": {"name": "Product Review"}, "assignee": {"accountId": "acc-owl", "displayName": "Owl"}, "issuetype": {"name": "Task"}, "labels": [], "customfield_1": []}}' > "$J/rest_api_3_issue_OWL-2.json"
-jq -n '{actions: [{key: "OWL-2", kind: "transition", from: "Product Review", to: "Done", why: "x", evidence: ["sha12 deployed"]}], po: [], needs_you: [], waiting_deploy: [], unpaired_reviewers: [], new_people: [], unpaired_teammates: []}' > "$T/run/plan.json"
+jq -n '{actions: [{key: "OWL-2", kind: "transition", from: "Product Review", to: "Done", why: "x", evidence: ["sha12 deployed"], note: "Fed.", note_gate: "clean"}], po: [], needs_you: [], waiting_deploy: [], unpaired_reviewers: [], new_people: [], unpaired_teammates: []}' > "$T/run/plan.json"
 rm -f "$T/run/changes.json"; touch "$J/comment-fails"
 out=$(python3 -B "$O/apply.py" "$T/run" --apply --note 2>&1); rc=$?; rm "$J/comment-fails"
 assert "a failed evidence comment keeps the Done move on record for undo, and fails the run" "1:Done:1:1" \
     "$rc:$(jq -r .fields.status.name "$J/rest_api_3_issue_OWL-2.json"):$(jq '[.[] | select(.key == "OWL-2" and .kind == "transition")] | length' "$T/run/changes.json"):$(grep -c 'moved, but the evidence comment FAILED' <<<"$out")"
+# A note the gate rejected is never posted, and the report says so after apply
+jq '.fields.status.name = "Product Review"' "$J/rest_api_3_issue_OWL-2.json" > "$T/i.json" && mv "$T/i.json" "$J/rest_api_3_issue_OWL-2.json"
+jq '.actions[0].note_gate = "ticket \"OWL-9\" is not a link"' "$T/run/plan.json" > "$T/p.json" && mv "$T/p.json" "$T/run/plan.json"
+rm -f "$T/run/changes.json"; : > "$J/writes.log"
+out=$(python3 -B "$O/apply.py" "$T/run" --apply --note 2>&1)
+assert "a note the voice gate rejected is never posted, and apply says why" "0:1:1" \
+    "$(grep -c 'issue/OWL-2/comment' "$J/writes.log"):$(grep -c 'OWL-2: no evidence comment, the note failed the voice gate' <<<"$out"):$(python3 -B "$O/report.py" "$T/run" | grep -c '^- Comment: skipped, the note failed the voice gate$')"
 # Undo of a ticket that moved since keeps its comment for a later undo
 jq -n '[{key: "OWL-2", kind: "transition", from: "Product Review", path: ["Done"], comment: "9001", at: "x"}]' > "$T/run/changes.json"
 jq '.fields.status.name = "In Progress"' "$J/rest_api_3_issue_OWL-2.json" > "$T/i.json" && mv "$T/i.json" "$J/rest_api_3_issue_OWL-2.json"

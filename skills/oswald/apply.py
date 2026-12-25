@@ -6,7 +6,7 @@
 Each write reads the ticket again first and skips what is already true or what moved since the plan (status no longer
 the plan's from), so a rerun changes nothing new. Code Reviewers grow through an update add, never a fields PUT, so
 nobody already listed is dropped. A move to Done follows the workflow: the direct transition when there is one, else
-through Product Review. --note adds a short comment with the Done check's evidence to each ticket moved to Done.
+through Product Review. --note posts each Done move's note as a comment, only when plan.py found it voice-gate clean.
 The new GitHub-to-Jira pairs gather learned are saved to the state dir's people.json.
 """
 import json, os, subprocess, sys
@@ -41,8 +41,7 @@ def move(key, to):
     return False
 
 
-def note(key, evidence, base):
-    md = 'Moved to Done after checking it shipped and works:\n\n' + '\n'.join(f'- {e}' for e in evidence)
+def note(key, md, base):
     adf = subprocess.run(['python3', MD2ADF, '--base-url', base], input=md, capture_output=True, text=True, check=True).stdout
     return jira.call('POST', f'/rest/api/3/issue/{key}/comment', {'body': json.loads(adf)})['id']
 
@@ -105,13 +104,20 @@ def main():
                 # The move is on record before the comment is tried, so a failed comment never hides it from undo
                 log.append(entry)
                 json.dump(log, open(log_path, 'w'), indent=1)
-                if with_note and path[-1] == statuses['done'] and a.get('evidence'):
+                commented = lambda result, detail: results.append({'key': key, 'kind': 'note', 'result': result, 'detail': detail})
+                if with_note and path[-1] == statuses['done'] and a.get('note_gate') != 'clean':
+                    why = 'the note is missing' if a.get('note_gate') == 'missing' else 'the note failed the voice gate'
+                    print(f'  {key}: no evidence comment, {why}')
+                    commented('skipped', why)
+                elif with_note and path[-1] == statuses['done']:
                     try:
-                        entry['comment'] = note(key, a['evidence'], base)
+                        entry['comment'] = note(key, a['note'], base)
                         print(f'  {key}: noted the evidence in a comment')
+                        commented('posted', '')
                     except (jira.JiraError, subprocess.CalledProcessError, ValueError) as e:
                         failed += 1
                         print(f'  {key}: moved, but the evidence comment FAILED, {e}')
+                        commented('failed', str(e)[:200])
         except (jira.JiraError, subprocess.CalledProcessError, KeyError, ValueError) as e:
             failed += 1
             print(f'  {key}: FAILED, {e}')
